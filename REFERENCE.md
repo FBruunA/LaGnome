@@ -1,4 +1,4 @@
-# LaGnome 0.5.0 · Technical reference
+# LaGnome 0.6.0 · Technical reference
 
 [Downloads](README.md) · [First project](docs/first-project.md) · [Build from source](#native-builds) · [Run the tests](#reproduce-the-checks)
 
@@ -20,6 +20,20 @@ Use the **Janome 350E guide** toolbar button or F1 for the offline guide. The **
 4. Use **Single thread** to keep internal regions in one thread. Use **Max colors 1** for a silhouette. Select **Threads** to change the order, hide layers, assign Janome spools or add extra pauses. Different colors automatically produce stops.
 5. Press **Slice**. Scrub or play the stitch path and check jumps. To add a precise pause, enter a stitch number or move the slider, then choose **Pause here**. To remove it, return to that stitch and press **Unpin**. Changing the stitch path can clear these pins. The status button shows warnings and section details.
 6. Save a **.loom** project for editing. **Save SVG** exports traced shapes. **Export JEF** writes the machine file. See the 350E guide for USB transfer and test sewing.
+
+## Design Catalogue
+
+Open **Catalogue** in the desktop toolbar or **Files → Catalogue** on Android. Each device keeps its own offline collection of independent, editable project copies.
+
+| Action | Result |
+| --- | --- |
+| **Save current** | Stores a named snapshot including unsaved edits inside the catalogue. It creates no external file. |
+| **Auto-add** | Enabled by default. A successful project save, JEF export or JEF transfer adds the editable design. Identical saves share one entry. Changes create a new version and preserve the previous one. |
+| **Import projects** | Adds one or more selected `.loom` files. LaGnome does not scan the device or import `.JEF` files. |
+| **Find and reopen** | Search, filter by hoop, sort by **Recent** or **Name**, or star favorites. Select a thumbnail to reopen the project with its settings. |
+| **… → Rename** or **Remove** | Affects only the selected catalogue copy. External files stay unchanged. |
+
+Use **Save project** for an external `.loom` backup or to move work between devices. Clearing app data or uninstalling may erase local catalogue copies.
 
 ## Reviewing traced areas
 
@@ -99,6 +113,7 @@ python tests/ui.py webkit
 python tests/profiles.py target/release/examples/pipeline target/release/examples/pages
 python tests/ux.py target/release/examples/pipeline target/release/examples/pages
 python tests/areas.py target/release/examples/pipeline target/release/examples/pages
+python tests/catalogue.py target/release/examples/pipeline target/release/examples/pages
 python tests/guide.py target/release/examples/pipeline target/release/examples/pages
 ```
 

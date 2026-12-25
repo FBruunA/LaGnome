@@ -198,6 +198,10 @@ impl Document {
     }
 
     pub fn save_project(&self, settings: &Settings, path: &Path) -> Result<(), String> {
+        save(path, &self.project_bytes(settings)?)
+    }
+
+    pub(crate) fn project_bytes(&self, settings: &Settings) -> Result<Vec<u8>, String> {
         crate::studio::check_settings(settings)?;
         let p = Project {
             format: "LaGnome".into(),
@@ -218,7 +222,11 @@ impl Document {
             settings: settings.clone(),
             png: png_string(&self.image)?,
         };
-        save(path, &serde_json::to_vec(&p).map_err(|e| e.to_string())?)
+        let bytes = serde_json::to_vec(&p).map_err(|e| e.to_string())?;
+        if bytes.len() as u64 > MAX_FILE {
+            return Err("The project exceeds the 96 MB reopen limit.".into());
+        }
+        Ok(bytes)
     }
 
     pub fn display_name(&self) -> &str {

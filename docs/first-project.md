@@ -1,6 +1,6 @@
 # Your first LaGnome project
 
-[Download LaGnome](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1) · [Print these steps](LaGnome-Quick-Start.pdf) · [Machine notes](../MACHINE.md) · [Back to the project](../README.md)
+[Download LaGnome](https://github.com/FBruunA/LaGnome/releases/tag/v0.6.0-preview.1) · [Print these steps](LaGnome-Quick-Start.pdf) · [Machine notes](../MACHINE.md) · [Back to the project](../README.md)
 
 Start with the included flowers. You can try different stitches, watch the thread changes and undo every experiment before connecting a USB stick.
 
@@ -8,14 +8,14 @@ Start with the included flowers. You can try different stitches, watch the threa
 
 | Computer | What to do |
 | --- | --- |
-| [Windows x64](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Windows-x64.zip) | Right-click the ZIP, choose **Extract All** and open the extracted folder. Run **LaGnome.exe**. Leave **WebView2Loader.dll** beside it. If the WebView2 runtime is missing, use [Microsoft’s Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
-| [Mac, including Intel](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-macOS-Universal.zip) | Double-click the ZIP to extract it. Open the **LaGnome** folder, then **LaGnome.app**. The app bundle requests macOS 12.3 or later. Use an up-to-date version of macOS. |
+| [Windows x64](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Windows-x64.zip) | Right-click the ZIP, choose **Extract All** and open the extracted folder. Run **LaGnome.exe**. Leave **WebView2Loader.dll** beside it. If the WebView2 runtime is missing, use [Microsoft’s Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
+| [Mac, including Intel](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-macOS-Universal.zip) | Double-click the ZIP to extract it. Open the **LaGnome** folder, then **LaGnome.app**. The app bundle requests macOS 12.3 or later. Use an up-to-date version of macOS. |
 
-This preview has an unsigned Windows build and an unnotarized Mac build. If the operating system blocks launch, check that the ZIP came from the [release page](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1). Leave system protections enabled. You can also [build from source](../REFERENCE.md#native-builds).
+This preview has an unsigned Windows build and an unnotarized Mac build. If the operating system blocks launch, check that the ZIP came from the [release page](https://github.com/FBruunA/LaGnome/releases/tag/v0.6.0-preview.1). Leave system protections enabled. You can also [build from source](../REFERENCE.md#native-builds).
 
 ## Change a whole flower in one edit
 
-1. Choose **Open** in LaGnome and select **Blue-Garden.loom** from the extracted folder. A [fresh copy](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/Blue-Garden.loom) is always available. The original shows **6,069 stitches**, **6 spools** and **5 stops**.
+1. Choose **Open** in LaGnome and select **Blue-Garden.loom** from the extracted folder. A [fresh copy](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/Blue-Garden.loom) is always available. The original shows **6,069 stitches**, **6 spools** and **5 stops**.
 2. Open **Zones**. A *zone* is one connected patch of color. Click the **Blue** swatch with the number **8**. All eight petals of the middle flower share the Wave pattern.
 3. Choose **Zigzag** and click **Preview stitches**. The side flowers keep their curved rows. The new total should be **5,708 stitches** on the unmodified example.
 4. Choose **Undo** to get Wave back. Try **Select multiple** with Blue and Aquamarine to change all three flowers together. You can also click an individual petal to add or remove it from this selection.
@@ -25,6 +25,18 @@ This preview has an unsigned Windows build and an unnotarized Mac build. If the 
 **Can’t click a tiny area?** Press **4**, search by color, pattern or position and use the arrow keys. Press **Enter** to select the focused area. **Space** skips or restores it while the list has focus.
 
 **Only have one spool?** Switch on **Setup → Single thread** to keep the separate shapes. Turning it off restores the previous color plan. For a solid silhouette, try **Max colors → 1** instead. Changing the color count can retrace your work, so save a copy first.
+
+## Save and reopen a design
+
+1. With the blue petals set to Zigzag, choose **Catalogue → Save current** in the toolbar. Name the copy **Blue Garden Zigzag**. It includes your unsaved edits.
+2. Return to **Catalogue**, search for **Zigzag** and click the thumbnail. The project reopens with its hoop, patterns and thread settings. Try a different fill and save again to keep both versions. Identical saves share one entry.
+3. Filter by hoop, sort by **Recent** or **Name**, or star a favorite. Use **… → Rename** or **… → Remove** to change only the catalogue copy. Your original files stay untouched.
+
+**Already have projects?** Choose **Import projects** and select one or more `.loom` files. LaGnome reads only your selections. A `.JEF` is a machine file and cannot be imported.
+
+**Auto-add** is on by default in **Catalogue**. It adds an editable copy when you save a project or successfully export a JEF. Turn it off to add designs manually.
+
+> **Save project** gives you a separate `.loom` backup. The offline catalogue belongs to this device. Clearing app data or uninstalling can erase those copies. To continue on another device, transfer the `.loom` file and use **Import projects** there.
 
 ## Try your own picture
 
@@ -90,4 +102,4 @@ For your first physical test, start with two simple shapes in different colors a
 | Export is unavailable | Open **Check design**. Simplify the design, increase row spacing or reduce the number of sections. [File limits](../MACHINE.md#export-limits) include jumps and pauses. |
 | The machine cannot find a file | Check the USB size, the **Embf5/MyDesign** folder and the **.JEF** extension. Keep your **.loom** project on the computer. |
 
-Open **Janome 350E guide** in the toolbar or press **F1** for searchable help, including thread breaks, stabilizer and puckering. The [offline guide](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-350E-Guide.html) can also be saved to another device.
+Open **Janome 350E guide** in the toolbar or press **F1** for searchable help, including thread breaks, stabilizer and puckering. The [offline guide](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-350E-Guide.html) can also be saved to another device.

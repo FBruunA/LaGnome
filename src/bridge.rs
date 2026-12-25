@@ -15,19 +15,39 @@ use std::{fmt::Write, path::Path};
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Request {
     Ready,
+    Catalogue {
+        #[serde(flatten)]
+        command: crate::catalogue::Command,
+    },
     Open,
     Retry,
     Demo,
     Mascot,
     Sampler,
-    Slice { id: u64, settings: Settings },
-    Inspect { id: u64, settings: Settings },
-    Dirty { value: bool },
-    Save { settings: Settings },
-    Export { settings: Settings },
-    Svg { settings: Settings },
+    Slice {
+        id: u64,
+        settings: Settings,
+    },
+    Inspect {
+        id: u64,
+        settings: Settings,
+    },
+    Dirty {
+        value: bool,
+    },
+    Save {
+        settings: Settings,
+    },
+    Export {
+        settings: Settings,
+    },
+    Svg {
+        settings: Settings,
+    },
     Close,
-    Reference { index: usize },
+    Reference {
+        index: usize,
+    },
 }
 pub fn init() -> String {
     json!({"type":"init","chart":jef::chart(),"defaults":Settings::default()}).to_string()

@@ -7,6 +7,7 @@ use jni::{
 };
 use lagnome::{
     bridge::{self, Request},
+    catalogue::{Command, Store},
     document::Document,
     model::Settings,
 };
@@ -15,7 +16,7 @@ use serde_json::json;
 use std::{
     borrow::Cow,
     panic::{AssertUnwindSafe, catch_unwind},
-    path::Path,
+    path::{Component, Path, PathBuf},
     ptr,
     sync::Mutex,
 };
@@ -23,13 +24,22 @@ use std::{
 #[derive(Default)]
 struct Session {
     current: Option<Document>,
-    awaiting_project_copy: bool,
+    catalogue: Option<PathBuf>,
+    pending: Option<PendingCopy>,
 }
 
 static SESSION: Mutex<Session> = Mutex::new(Session {
     current: None,
-    awaiting_project_copy: false,
+    catalogue: None,
+    pending: None,
 });
+
+// Keep only the exact recipe of the file awaiting Android's read-back check.
+// A lifecycle snapshot or another preview may use different settings.
+enum PendingCopy {
+    Project(Settings),
+    Jef(Settings),
+}
 
 // Parse the envelope separately so even failed slice requests can stop the
 // progress indicator for the correct preview revision.
@@ -57,36 +67,98 @@ fn staged(suggested: String) -> String {
     json!({"type":"success","staged":true,"saved":false,"suggested":suggested}).to_string()
 }
 
+// Only walk a private, freshly created sibling of Catalogue. No path, filename
+// or list of files supplied inside a WebView request is ever consulted.
+fn staged_imports(root: &Path, dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let invalid = "Choose the projects again in Android Files.";
+    if dir.parent() != root.parent()
+        || !dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("catalogue-import-"))
+        || !dir.symlink_metadata().is_ok_and(|m| m.is_dir())
+    {
+        return Err(invalid.into());
+    }
+    let mut files = vec![];
+    for sub in dir.read_dir().map_err(|_| invalid)? {
+        let sub = sub.map_err(|_| invalid)?;
+        if !sub.file_type().is_ok_and(|kind| kind.is_dir())
+            || !sub
+                .file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|c| c.is_ascii_digit())
+        {
+            return Err(invalid.into());
+        }
+        for file in sub.path().read_dir().map_err(|_| invalid)? {
+            let file = file.map_err(|_| invalid)?;
+            if !file.file_type().is_ok_and(|kind| kind.is_file()) {
+                return Err(invalid.into());
+            }
+            files.push(file.path());
+        }
+    }
+    if files.is_empty() {
+        return Err("Choose one or more .loom projects.".into());
+    }
+    files.sort_unstable();
+    Ok(files)
+}
+
 impl Session {
     fn open(&mut self, next: Document) -> Result<String, String> {
         // Keep the previous artwork on a failed decode or preview encode.
         let reply = bridge::image(&next)?;
         self.current = Some(next);
-        self.awaiting_project_copy = false;
+        self.pending = None;
         Ok(reply)
     }
 
-    fn saved_as(&mut self, path: &Path) -> Result<String, String> {
-        if !self.awaiting_project_copy || path.file_name().is_none() {
-            return Err("No project copy is waiting for confirmation.".into());
+    fn verified(&mut self, kind: &str, path: &Path) -> Result<String, String> {
+        let invalid = "No matching copy is waiting for verification.";
+        let pending = self.pending.take().ok_or(invalid)?;
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        let (saved, settings) = match (kind, pending) {
+            ("savedAs", PendingCopy::Project(s)) if ext.eq_ignore_ascii_case("loom") => (true, s),
+            ("exported", PendingCopy::Jef(s)) if ext.eq_ignore_ascii_case("jef") => (false, s),
+            _ => return Err(invalid.into()),
+        };
+        let name = path.file_name().and_then(|s| s.to_str()).ok_or(invalid)?;
+        if name.contains('\\') || path.components().any(|c| c == Component::ParentDir) {
+            return Err(invalid.into());
         }
         let doc = self.current.as_mut().ok_or("Open a design first.")?;
-        doc.saved_as(path);
-        self.awaiting_project_copy = false;
-        Ok(json!({
-            "type":"success", "saved":true, "project":doc.display_name(),
-            "message":format!("Project saved · {}",doc.display_name())
-        })
-        .to_string())
+        let mut reply = if saved {
+            doc.saved_as(Path::new(name));
+            json!({"type":"success","saved":true,"project":doc.display_name(),
+                "message":format!("Project saved · {}",doc.display_name())})
+        } else {
+            json!({"type":"success","saved":false,"message":format!("Saved and verified · {name}")})
+        };
+        if let Some(root) = &self.catalogue {
+            let captured = catch_unwind(AssertUnwindSafe(|| {
+                Store::new(root).capture(doc, &settings, &doc.save_name())
+            }))
+            .unwrap_or_else(|_| Err("The catalogue copy could not be saved.".into()));
+            if let Err(message) = captured {
+                reply["catalogueWarning"] = message.into();
+            }
+        }
+        Ok(reply.to_string())
     }
 
     fn execute(&mut self, kind: &str, raw: &str, path: &Path) -> Result<String, String> {
         match kind {
             "cancel" => {
-                self.awaiting_project_copy = false;
+                self.pending = None;
                 return Ok(json!({"type":"cancel"}).to_string());
             }
-            "savedAs" => return self.saved_as(path),
+            "savedAs" | "exported" => return self.verified(kind, path),
             "snapshot" => {
                 if path.as_os_str().is_empty() {
                     return Ok(json!({"type":"cancel"}).to_string());
@@ -108,11 +180,35 @@ impl Session {
             Request::Open | Request::Save { .. } | Request::Export { .. } | Request::Svg { .. }
         ) && path.as_os_str().is_empty()
         {
-            self.awaiting_project_copy = false;
+            self.pending = None;
             return Ok(json!({"type":"cancel"}).to_string());
         }
         match req {
-            Request::Ready => Ok(bridge::init()),
+            Request::Ready => {
+                if !path.as_os_str().is_empty() {
+                    if !path.is_absolute()
+                        || path.file_name() != Some("Catalogue".as_ref())
+                        || path.components().any(|c| c == Component::ParentDir)
+                        || path.is_symlink()
+                    {
+                        return Err("Invalid private catalogue location.".into());
+                    }
+                    self.catalogue = Some(path.to_path_buf());
+                }
+                Ok(bridge::init())
+            }
+            Request::Catalogue { command } => {
+                let root = self
+                    .catalogue
+                    .as_deref()
+                    .ok_or("The catalogue is unavailable. Reopen LaGnome.")?;
+                let store = Store::new(root);
+                match command {
+                    Command::Open { key } => self.open(store.open(&key)?),
+                    Command::Import => store.import(&staged_imports(root, path)?),
+                    _ => store.run(command, self.current.as_ref()),
+                }
+            }
             Request::Demo => self.open(Document::sample()?),
             Request::Sampler => self.open(Document::sampler()?),
             Request::Mascot => self.open(Document::mascot()?),
@@ -126,7 +222,7 @@ impl Session {
                 Ok(bridge::preview(doc, id, &settings))
             }
             Request::Save { .. } | Request::Export { .. } | Request::Svg { .. } => {
-                self.awaiting_project_copy = false;
+                self.pending = None;
                 let doc = self.current.as_ref().ok_or("Open a design first.")?;
                 let suggested = match req {
                     Request::Save { .. } => doc.save_name(),
@@ -134,7 +230,11 @@ impl Session {
                     _ => format!("{} - trace.svg", doc.stem()),
                 };
                 bridge::write(doc, &req, path)?;
-                self.awaiting_project_copy = matches!(req, Request::Save { .. });
+                self.pending = match req {
+                    Request::Save { settings } => Some(PendingCopy::Project(settings)),
+                    Request::Export { settings } => Some(PendingCopy::Jef(settings)),
+                    _ => None,
+                };
                 // A staged file does not clear the project's dirty state.
                 Ok(staged(suggested))
             }

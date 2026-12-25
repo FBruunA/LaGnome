@@ -2,7 +2,7 @@
 
 Make a Janome Memory Craft 350E design on your phone. Choose a picture, check the stitch preview and send a JEF to a USB stick. You can try the flower design immediately, even without a drive.
 
-**[Download the signed APK](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Android-arm64.apk)** · [Preview and checksums](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1) · [Skip to USB transfer](#send-to-a-usb-stick)
+**[Download the signed APK](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Android-arm64.apk)** · [Preview and checksums](https://github.com/FBruunA/LaGnome/releases/tag/v0.6.0-preview.1) · [Skip to USB transfer](#send-to-a-usb-stick)
 
 <p align="center">
   <img src="images/home.png" width="31%" alt="Blue Garden on hoop A with its stitch timeline and Drive linked indicator">
@@ -23,6 +23,18 @@ Tap **Zones → Blue → Zigzag**. All eight blue petals change together. Tap **
 - Touch a single shape in **Zones** to change it on its own. Use **Find individual areas** for tiny shapes.
 - To combine colors, turn on **Select multiple**, tap each swatch and choose **Edit … areas**. Tap **Colors** to choose again.
 - Swipe up on a panel title for more room. Tap **Done** to return to the design. Rotate the phone to put controls beside the hoop.
+
+## Keep designs on your phone
+
+<img src="images/catalogue.png" width="290" alt="The Android Catalogue with four examples, search, hoop filters and a starred Blue Garden">
+
+1. Tap **Files → Catalogue → Save current**. Give the design a name to keep a copy with your unsaved edits. To bring in older work, tap **Import projects** and pick one or more `.loom` files. LaGnome reads only the files you pick. JEF files cannot be imported.
+2. In **Catalogue**, search by name, filter by hoop or sort by **Recent** or **Name**. Tap a thumbnail to edit the design with its settings intact.
+3. Tap the star to mark a favorite. Use **… → Rename** or **… → Remove** to change only the catalogue copy.
+
+**Auto-add** is on by default. Saving a project or successfully exporting or transferring a JEF adds an editable copy. Changed designs keep their earlier versions. Identical saves share one entry.
+
+**Back up important work with Files → Save project.** The offline catalogue stays on this phone. Clearing app data or uninstalling can erase it. Copy the saved `.loom` file to another device to continue there.
 
 ## Make your own design
 

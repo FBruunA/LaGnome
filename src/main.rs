@@ -4,6 +4,7 @@
 use lagnome::embedded_html;
 use lagnome::{
     bridge::{self, Request},
+    catalogue::{Command, Store},
     document::{Document, FORMATS},
 };
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
@@ -31,6 +32,7 @@ enum Action {
     Opened(Arc<Document>, String),
     Reply(String),
     Stored(Option<PathBuf>, String),
+    Catalogue(String),
     StartupFailed(PathBuf, String),
     Failed(String),
 }
@@ -42,6 +44,23 @@ enum Job {
     Sampler,
     Preview(Arc<Document>, Arc<AtomicU64>, u64, Request),
     Write(Arc<Document>, PathBuf, Request),
+    Catalogue(Option<Arc<Document>>, Command, Vec<PathBuf>),
+}
+
+fn catalogue() -> Result<Store, String> {
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library/Application Support"));
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")));
+    let dir = base
+        .filter(|p| p.is_absolute())
+        .ok_or("Your local application folder is unavailable.")?;
+    Ok(Store::new(&dir.join("LaGnome").join("Catalogue")))
 }
 
 fn open_reference(index: usize) {
@@ -124,8 +143,43 @@ fn perform(job: Job) -> Result<Option<Action>, String> {
             }
             Action::Reply(reply)
         }
+        Job::Catalogue(doc, command, paths) => match command {
+            Command::Open { key } => opened(catalogue()?.open(&key)?)?,
+            Command::Import => Action::Catalogue(catalogue()?.import(&paths)?),
+            Command::Thumbs { revision, .. } => Action::Reply(
+                catalogue()
+                    .and_then(|store| store.run(command, None))
+                    .unwrap_or_else(|_| {
+                        json!({"type":"catalogueThumbs","revision":revision,"images":{}})
+                            .to_string()
+                    }),
+            ),
+            _ => Action::Catalogue(catalogue()?.run(command, doc.as_deref())?),
+        },
         Job::Write(doc, path, req) => {
-            let msg = bridge::write(&doc, &req, &path)?;
+            let mut msg = bridge::write(&doc, &req, &path)?;
+            // A catalogue failure cannot turn a completed file write into a failed save.
+            if let Request::Save { settings } | Request::Export { settings } = &req {
+                let name = if matches!(req, Request::Save { .. }) {
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                } else {
+                    doc.save_name()
+                };
+                let captured = std::panic::catch_unwind(|| {
+                    catalogue().and_then(|store| store.capture(&doc, settings, &name))
+                });
+                if !matches!(captured, Ok(Ok(())))
+                    && let Ok(mut receipt) = serde_json::from_str::<serde_json::Value>(&msg)
+                {
+                    receipt["catalogueWarning"] = json!(
+                        "The file was saved, but the catalogue copy could not be added. Check free space."
+                    );
+                    msg = receipt.to_string();
+                }
+            }
             Action::Stored(matches!(req, Request::Save { .. }).then_some(path), msg)
         }
     };
@@ -258,6 +312,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 title(&window,&doc,false);
                 current=Some(doc); dirty=false; busy=false; send(&web,&msg);
             }
+            Event::UserEvent(Action::Catalogue(msg))=>{
+                busy=false;
+                send(&web,&msg);
+            }
             Event::UserEvent(Action::Stored(project,msg))=>{
                 if let (Some(path), Some(doc))=(project, &mut current) {
                     let doc=Arc::make_mut(doc);
@@ -318,6 +376,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         if !confirm(&window,dirty){status(&web,"cancel","");return;}
                         Job::Startup(path)
                     }
+                    Request::Catalogue{command}=>{
+                        if matches!(command,Command::Thumbs{..}) {
+                            let _=queue.send(Job::Catalogue(None,command,vec![]));
+                            return;
+                        }
+                        if matches!(command,Command::Open{..}) && !confirm(&window,dirty) {
+                            status(&web,"cancel","");return;
+                        }
+                        let paths=if matches!(command,Command::Import) {
+                            let Some(paths)=FileDialog::new().set_parent(&window)
+                                .set_title("Add LaGnome projects to the catalogue")
+                                .add_filter("LaGnome projects",&["loom"]).pick_files()
+                            else {status(&web,"cancel","");return;};
+                            paths
+                        } else {vec![]};
+                        Job::Catalogue(current.clone(),command,paths)
+                    }
                     Request::Open=>{
                         let Some(p)=FileDialog::new().set_parent(&window)
                             .set_title("Open artwork or LaGnome project")
@@ -352,7 +427,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 };
                 busy=true;
-                let label=match &job {Job::Startup(_)|Job::Read(_)|Job::Demo|Job::Mascot|Job::Sampler=>"Opening artwork…",Job::Write(_,_,Request::Export{..})=>"Checking and writing stitches…",_=>"Saving…"};
+                let label=match &job {Job::Catalogue(..)=>"Updating catalogue…",Job::Startup(_)|Job::Read(_)|Job::Demo|Job::Mascot|Job::Sampler=>"Opening artwork…",Job::Write(_,_,Request::Export{..})=>"Checking and writing stitches…",_=>"Saving…"};
                 status(&web,"busy",label);
                 let _=queue.send(job);
             }

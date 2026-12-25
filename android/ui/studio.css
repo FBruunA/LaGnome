@@ -272,3 +272,7 @@ body #manual{position:fixed;inset:0;margin:0;width:100%;max-width:100%;height:10
 #zoneSelection .heading{margin-bottom:0}
 #zonePanel .selectionActions .text{min-height:40px}
 @media(max-width:350px){#traceTools .icon,.areaActions .icon{display:none}#traceTools button{font-size:12px}#zonePanel .areaActions button{font-size:12px}.traceSummary button{font-size:11.5px}}
+/* Avoid overlapping the WebView's scrolling cards with the embroidery canvas. */
+#library{position:fixed;inset:0;isolation:isolate}
+#catalogueScroll{background:#f8faf8}
+.designPreview{background:#f0ede2}

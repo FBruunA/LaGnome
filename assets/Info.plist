@@ -7,8 +7,8 @@
  <key>CFBundleIdentifier</key><string>studio.lagnome.embroidery</string>
  <key>CFBundleExecutable</key><string>LaGnome</string>
  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
- <key>CFBundleShortVersionString</key><string>0.5.0</string>
- <key>CFBundleVersion</key><string>5</string>
+ <key>CFBundleShortVersionString</key><string>0.6.0</string>
+ <key>CFBundleVersion</key><string>6</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>CFBundleIconFile</key><string>icon.icns</string>
  <key>NSHighResolutionCapable</key><true/>

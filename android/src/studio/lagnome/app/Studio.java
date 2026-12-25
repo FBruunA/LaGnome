@@ -24,6 +24,8 @@ import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -32,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Only the trusted, packaged editor gets a message port. */
 public final class Studio extends Activity {
     private static final String ORIGIN = "https://studio.lagnome.invalid";
-    private static final int PHOTO = 20, OPEN = 21, LINK = 22, CREATE = 23;
+    private static final int PHOTO = 20, OPEN = 21, LINK = 22, CREATE = 23, IMPORT = 24;
     private static final int LIMIT = 96 * 1024 * 1024;
     private static final ExecutorService JOBS = Executors.newSingleThreadExecutor(
         action -> new Thread(null, action, "LaGnome digitizer", 12L * 1024 * 1024));
@@ -181,10 +183,14 @@ public final class Studio extends Activity {
         if(!pending)notifyEditor("type","back");
     }
     private void confirm(Runnable next){
+        confirm(next,()->{});
+    }
+    private void confirm(Runnable next,Runnable declined){
         if(!dirty){next.run();return;}
         new AlertDialog.Builder(this).setTitle("Discard your edits?")
             .setMessage("Keep editing to save a .loom project before leaving this design.")
-            .setNegativeButton("Keep editing",null)
+            .setNegativeButton("Keep editing",(d,b)->declined.run())
+            .setOnCancelListener(d->declined.run())
             .setPositiveButton("Discard",(d,b)->next.run()).show();
     }
     private final Runnable scanLater=()->scan();
@@ -219,6 +225,7 @@ public final class Studio extends Activity {
     }
     @Override protected void onDestroy(){
         closed=true; main.removeCallbacksAndMessages(null); unregisterReceiver(watcher);
+        abandon();
         if(port!=null) port.close();
         web.destroy();
         JOBS.execute(()->Engine.run("{\"type\":\"close\"}",""));
@@ -235,6 +242,23 @@ public final class Studio extends Activity {
             return;
         }
         if("scan".equals(cmd)){scan();return;}
+        if("catalogueClosed".equals(cmd)){
+            web.setLayerType(View.LAYER_TYPE_NONE,null);
+            return;
+        }
+        if("catalogue".equals(cmd) && "thumbs".equals(msg.optString("action"))){
+            // Thumbnails do not own the busy overlay or the pending file operation.
+            long revision=msg.optLong("revision");
+            JOBS.execute(()->{
+                if(closed)return;
+                try {
+                    String reply=rust(raw,"");
+                    if(reply.contains("\"type\":\"catalogueThumbs\"")){emit(reply);return;}
+                } catch(Exception | OutOfMemoryError | LinkageError ignored) {}
+                notifyEditor("type","catalogueThumbs","revision",revision,"images",new JSONObject());
+            });
+            return;
+        }
         if("slice".equals(cmd) || "inspect".equals(cmd)){
             // Candidate traces must not replace the recoverable editor settings.
             final boolean inspect="inspect".equals(cmd);
@@ -258,7 +282,7 @@ public final class Studio extends Activity {
                 if(ready)return;
                 ready=true;busy("Preparing your hoop…");
                 work(()->{
-                    emit(rust(raw,""));
+                    emit(rust(raw,new File(getFilesDir(),"Catalogue").getAbsolutePath()));
                     if(draft.isFile()){
                         String saved=rust("{\"type\":\"open\"}",draft.getAbsolutePath());
                         if(saved.contains("\"type\":\"image\"")){opened(saved,true);return;}
@@ -266,6 +290,32 @@ public final class Studio extends Activity {
                     garden();
                 });
                 scan();break;
+            case "catalogue":
+                // Keep the static grid on a single bitmap while WebView replaces thumbnails.
+                // Some Android renderers reuse stale tiles across keyboard and dialog resizes.
+                if("list".equals(msg.optString("action")))web.setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+                switch(msg.optString("action")){
+                    case "open":
+                        pending=true;
+                        confirm(()->{
+                            busy("Opening project…");
+                            work(()->opened(rust(raw,""),false));
+                        },this::cancel);
+                        break;
+                    case "import":
+                        pending=true;
+                        try {
+                            startActivityForResult(document(false)
+                                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),IMPORT);
+                        } catch(RuntimeException missing){
+                            error("Android Files could not open. Check that the Files app is enabled.");
+                        }
+                        break;
+                    default:
+                        busy("Updating catalogue…");
+                        work(()->end(rust(raw,"")));
+                }
+                break;
             case "open":case "gallery":
                 confirm(()->pick("gallery".equals(cmd)));break;
             case "garden":case "demo":case "sampler":case "mascot":
@@ -330,8 +380,10 @@ public final class Studio extends Activity {
     }
     private static String safeName(String label) {
         String name=label==null?"":label.replaceAll("[/\\\\\\p{Cntrl}]","_").trim();
+        if(name.codePointCount(0,name.length())>100)
+            name=name.substring(name.offsetByCodePoints(name.length(),-100));
+        while(name.getBytes(StandardCharsets.UTF_8).length>210)name=name.substring(name.offsetByCodePoints(0,1));
         if(name.startsWith("."))name="_"+name;
-        while(name.length()>100 || name.getBytes(StandardCharsets.UTF_8).length>210)name=name.substring(1);
         return name.isEmpty()?"Picture.png":name;
     }
     private String filename(Uri uri,String fallback) {
@@ -350,36 +402,108 @@ public final class Studio extends Activity {
             opened(rust("{\"type\":\"open\"}",file.getAbsolutePath()),false);
         }finally{file.delete();dir.delete();}
     }
+    private void importProjects(Intent data) throws Exception {
+        LinkedHashSet<Uri> selected=new LinkedHashSet<>();
+        if(data.getData()!=null)selected.add(data.getData());
+        ClipData clip=data.getClipData();
+        if(clip!=null)for(int i=0;i<clip.getItemCount();i++)selected.add(clip.getItemAt(i).getUri());
+        if(selected.isEmpty()){cancel();return;}
+        File batch=Files.createTempDirectory(getFilesDir().toPath(),"catalogue-import-").toFile();
+        ArrayList<File> copies=new ArrayList<>();
+        int skipped=0;
+        try {
+            for(Uri uri:selected){
+                if(closed)return;
+                if(uri==null || !"content".equals(uri.getScheme())){skipped++;continue;}
+                // Preserve duplicate display names from separate storage providers.
+                File dir=new File(batch,String.format(Locale.ROOT,"%010d",copies.size()));
+                File file=new File(dir,filename(uri,"Project.loom"));
+                if(!dir.equals(file.getParentFile())){skipped++;continue;}
+                copies.add(file);
+                try {
+                    if(!dir.mkdir())throw new IOException();
+                    try(InputStream in=getContentResolver().openInputStream(uri);
+                        OutputStream out=Files.newOutputStream(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW)){
+                        copy(in,out);
+                    }
+                } catch(IOException | RuntimeException unreadable){
+                    // A partially read file must never be treated as a valid project.
+                    if(file.exists() && !file.delete())throw new IOException("Couldn’t prepare this batch. Try again.");
+                    skipped++;
+                }
+            }
+            if(skipped==selected.size())throw new IOException("Choose readable .loom projects up to 96 MB each.");
+            String reply=rust("{\"type\":\"catalogue\",\"action\":\"import\"}",batch.getAbsolutePath());
+            if(skipped>0){
+                JSONObject result=new JSONObject(reply);
+                String summary=result.optString("message","")+" Skipped "+skipped+" unreadable "
+                    +(skipped==1?"file.":"files.");
+                reply=result.put("message",summary.trim()).toString();
+            }
+            end(reply);
+        } finally {
+            for(File file:copies){file.delete();file.getParentFile().delete();}
+            batch.delete();
+        }
+    }
+    // Both SAF and USB require a byte-for-byte read-back before storing a
+    // catalogue copy. Failure of the secondary copy must not undo the receipt.
+    private String verified(String type,String name,String drive) {
+        boolean save="save".equals(type);
+        JSONObject receipt=json("type","success","message","Saved and verified · "+name);
+        if(save || "export".equals(type)){
+            try{
+                JSONObject result=new JSONObject(rust(save?"{\"type\":\"savedAs\"}":"{\"type\":\"exported\"}",name));
+                if(!"success".equals(result.optString("type")))throw new IOException();
+                receipt=result;
+            }catch(Exception | OutOfMemoryError | LinkageError failed){
+                receipt=json("type","success","message","Saved and verified · "+name,
+                    "saved",save,"project",save?name:null,
+                    "catalogueWarning","The catalogue copy could not be confirmed.");
+            }
+        }
+        if(drive!=null)return json("type","transferred","name",name,"drive",drive,
+            "catalogueWarning",receipt.opt("catalogueWarning")).toString();
+        return receipt.toString();
+    }
+
+    private static void releaseStage(File file){
+        file.delete();
+        Engine.run("{\"type\":\"cancel\"}","");
+    }
     private void stage(String request,String type,String drive,String custom) throws Exception {
         String ext=type.equals("export")?".JEF":type.equals("svg")?".svg":".loom";
         File file=new File(getCacheDir(),"outgoing"+ext);
-        JSONObject result=new JSONObject(rust(request,file.getAbsolutePath()));
-        if(!result.optBoolean("staged")){end(result.toString());return;}
-        String label=safeName(result.getString("suggested"));
-        if(type.equals("export")&&!custom.isEmpty())label=DriveStore.filename(custom);
-        Staged staged=new Staged(file,type,label,ext);
-        if(type.equals("export") && !drive.isEmpty()){
-            try{
-                notifyEditor("type","busy","message","Writing and verifying "+label+"…");
-                String finalName=drives.transfer(drive,label,Files.readAllBytes(file.toPath()));
-                end(json("type","transferred","name",finalName,"drive",drive).toString());
-            }finally{file.delete();scan();}
-            return;
+        boolean picker=false;
+        try {
+            JSONObject result=new JSONObject(rust(request,file.getAbsolutePath()));
+            if(!result.optBoolean("staged")){end(result.toString());return;}
+            String label=safeName(result.getString("suggested"));
+            if(type.equals("export")&&!custom.isEmpty())label=DriveStore.filename(custom);
+            Staged staged=new Staged(file,type,label,ext);
+            if(type.equals("export") && !drive.isEmpty()){
+                try {
+                    notifyEditor("type","busy","message","Writing and verifying "+label+"…");
+                    String finalName=drives.transfer(drive,label,Files.readAllBytes(file.toPath()));
+                    end(verified(type,finalName,drive));
+                }finally{scan();}
+                return;
+            }
+            picker=main.post(()->{
+                if(closed){JOBS.execute(()->releaseStage(file));return;}
+                output=staged;
+                try {startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType(type.equals("svg")?"image/svg+xml":"application/octet-stream")
+                    .putExtra(Intent.EXTRA_TITLE,staged.name),CREATE);}
+                catch(RuntimeException e){abandon();error("Android Files is unavailable.");}
+            });
+        } finally {
+            if(!picker)releaseStage(file);
         }
-        main.post(()->{
-            if(closed)return;
-            output=staged;
-            try {startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType(type.equals("svg")?"image/svg+xml":"application/octet-stream")
-                .putExtra(Intent.EXTRA_TITLE,staged.name),CREATE);}
-            catch(RuntimeException e){abandon();error("Android Files is unavailable.");}
-        });
     }
     private void abandon(){
         Staged staged=output;output=null;
-        if(staged!=null)JOBS.execute(()->{
-            staged.file.delete();Engine.run("{\"type\":\"cancel\"}","");
-        });
+        if(staged!=null)JOBS.execute(()->releaseStage(staged.file));
     }
     private void store(Uri uri,Staged staged) throws Exception {
         try {
@@ -395,14 +519,20 @@ public final class Studio extends Activity {
                 int x;
                 do{x=b.read();if(a.read()!=x)throw new IOException("File verification failed. Check free space and save again.");}while(x!=-1);
             }
-            if("save".equals(staged.type)){
-                String receipt=rust("{\"type\":\"savedAs\"}",name);
-                main.post(()->{recovered=false;end(receipt);});
-            } else end(json("type","success","message","Saved and verified · "+name).toString());
-        } finally {staged.file.delete();}
+            String receipt=verified(staged.type,name,null);
+            if("save".equals(staged.type))main.post(()->{recovered=false;end(receipt);});
+            else end(receipt);
+        } finally {releaseStage(staged.file);}
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==IMPORT){
+            // A multi-selection usually arrives in ClipData with no data URI.
+            if(result!=RESULT_OK || data==null){cancel();return;}
+            busy("Importing projects…");
+            work(()->importProjects(data));
+            return;
+        }
         Uri uri=data==null?null:data.getData();
         if(result!=RESULT_OK || uri==null || !"content".equals(uri.getScheme())){
             if(code==CREATE)abandon();

@@ -1,4 +1,5 @@
 pub mod bridge;
+pub mod catalogue;
 pub mod digitize;
 pub mod document;
 pub mod jef;

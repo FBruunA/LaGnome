@@ -3,6 +3,7 @@
 //! output folder as argument 2, and one bridge request per line on stdin.
 use lagnome::{
     bridge::{self, Request},
+    catalogue::{Command, Store},
     document::Document,
 };
 use std::{
@@ -11,17 +12,45 @@ use std::{
 };
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().collect();
-    let doc = match args.get(1).map(|s| s.as_str()) {
+    let mut doc = match args.get(1).map(|s| s.as_str()) {
         None | Some("-") => Document::sample()?,
         Some("--sampler") => Document::sampler()?,
         Some("--mascot") => Document::mascot()?,
         Some(path) => Document::open(Path::new(path))?,
     };
+    let catalogue = args.get(3).map(|p| Store::new(Path::new(p)));
     println!("{}", bridge::init());
     println!("{}", bridge::image(&doc)?);
     for line in io::stdin().lock().lines() {
         let req: Request =
             serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        // An optional third argument keeps catalogue tests isolated from real user data.
+        if let Request::Catalogue { command } = req {
+            let store = catalogue.as_ref().ok_or("Pass a catalogue directory.")?;
+            let reply = match command {
+                Command::Open { key } => store.open(&key).and_then(|d| {
+                    let reply = bridge::image(&d)?;
+                    doc = d;
+                    Ok(reply)
+                }),
+                Command::Import => {
+                    let paths = std::fs::read_dir(Path::new(&args[2]).join("previous"))
+                        .map_err(|e| e.to_string())?
+                        .flatten()
+                        .map(|f| f.path())
+                        .collect::<Vec<_>>();
+                    store.import(&paths)
+                }
+                _ => store.run(command, Some(&doc)),
+            };
+            println!(
+                "{}",
+                reply.unwrap_or_else(|message| {
+                    serde_json::json!({"type":"error","message":message}).to_string()
+                })
+            );
+            continue;
+        }
         let ext = match &req {
             Request::Slice { id, settings } => {
                 println!("{}", bridge::preview(&doc, *id, settings));
@@ -41,7 +70,13 @@ fn main() -> Result<(), String> {
         if path.exists() {
             return Err(format!("{} already exists.", path.display()));
         }
-        println!("{}", bridge::write(&doc, &req, &path)?);
+        let receipt = bridge::write(&doc, &req, &path)?;
+        if let Some(store) = &catalogue
+            && let Request::Save { settings } | Request::Export { settings } = &req
+        {
+            store.capture(&doc, settings, &doc.save_name())?;
+        }
+        println!("{receipt}");
     }
     Ok(())
 }

@@ -12,6 +12,7 @@
       <img src="gnome.png" id="mascot" alt="" draggable="false">LaGnome
     </div>
     <div class="divider"></div>
+    <button id="catalogue" class="button" title="Browse saved designs" data-icon="catalogue">Catalogue</button>
     <button id="open" class="button" title="Open image or project" data-icon="folder">Open</button>
     <button id="save" class="button" title="Save project" data-icon="save">Save<span class="wide"> project</span></button>
     <div class="divider"></div>
@@ -319,6 +320,43 @@
     </aside>
   </main>
 
+  <dialog id="library" aria-labelledby="libraryTitle">
+    <div class="catalogueBar">
+      <div class="catalogueHeading"><span data-icon="catalogue"></span><div><h2 id="libraryTitle">Catalogue</h2><p id="catalogueCount">On this device</p></div></div>
+      <div class="catalogueActions">
+        <button id="importDesigns" class="outline" data-icon="folder" title="Choose one or more .loom files">Import projects</button>
+        <button id="saveDesign" class="primary" data-icon="plus">Save current</button>
+      </div>
+      <button id="closeLibrary" data-icon="close" title="Close catalogue" aria-label="Close catalogue" autofocus></button>
+    </div>
+    <div id="catalogueTools">
+      <label data-icon="search" class="findDesign"><input type="search" id="findDesign" aria-label="Search designs" placeholder="Search designs" autocomplete="off"></label>
+      <button id="onlyFavorites" class="outline" data-icon="star" aria-pressed="false">Favorites</button>
+      <label class="select"><select id="hoopFilter" aria-label="Filter by hoop"><option value="">All hoops</option><option value="A">Hoop A</option><option value="B">Hoop B</option><option value="C">Hoop C</option></select></label>
+      <label class="select"><select id="catalogueSort" aria-label="Sort designs"><option value="recent">Recent</option><option value="name">Name</option></select></label>
+    </div>
+    <p id="catalogueStatus" role="status" hidden></p>
+    <div id="catalogueScroll">
+      <div id="designCards"></div>
+      <div id="libraryEmpty" hidden>
+        <span data-icon="catalogue"></span><h3></h3><p></p>
+        <button id="clearFilters" class="outline">Clear filters</button>
+      </div>
+      <div id="libraryPages" hidden>
+        <button id="olderPage" data-icon="previous" aria-label="Previous page"></button>
+        <span id="pageCount"></span>
+        <button id="newerPage" data-icon="next" aria-label="Next page"></button>
+      </div>
+    </div>
+    <div id="catalogueFoot">
+      <label class="check"><input type="checkbox" id="automaticDesigns"><b>Auto-add</b></label>
+      <span>Keep an editable copy here when saving a project or exporting a JEF.</span>
+    </div>
+  </dialog>
+  <dialog id="designAction" aria-labelledby="actionTitle">
+    <div class="heading"><h2 id="actionTitle"></h2><button id="cancelDesign" data-icon="close" aria-label="Cancel" autofocus></button></div>
+    <div id="actionBody"></div>
+  </dialog>
   <dialog id="dialog" aria-labelledby="modalHeading">
     <header class="heading"><h2 id="modalHeading"></h2><button id="close" data-icon="close" title="Close (Esc)"></button></header>
     <div id="modalBody"></div>

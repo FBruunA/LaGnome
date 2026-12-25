@@ -2,18 +2,28 @@
 
 Turn a picture into a **Janome Memory Craft 350E** embroidery design on Windows, Mac or Android. LaGnome traces the shapes, suggests thread colors and shows you every stitch before you export a JEF file. Your artwork stays on your device.
 
-**[Windows x64 ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Windows-x64.zip)** &nbsp; · &nbsp; **[Mac · Apple silicon and Intel ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-macOS-Universal.zip)** &nbsp; · &nbsp; **[First project](docs/first-project.md)** &nbsp; · &nbsp; **[Print the quick start ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Quick-Start.pdf)**
+**[Windows x64 ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Windows-x64.zip)** &nbsp; · &nbsp; **[Mac · Apple silicon and Intel ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-macOS-Universal.zip)** &nbsp; · &nbsp; **[First project](docs/first-project.md)** &nbsp; · &nbsp; **[Print the quick start ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Quick-Start.pdf)**
 
-**[Android preview · Download APK ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Android-arm64.apk)** &nbsp; · &nbsp; **[Phone and USB guide](android/README.md)** &nbsp; · &nbsp; Android 10 or later, 64-bit ARM. Pick a picture from Gallery and send the finished JEF to a connected drive. Physical USB and machine testing are still pending.
+**[Android preview · Download APK ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Android-arm64.apk)** &nbsp; · &nbsp; **[Phone and USB guide](android/README.md)** &nbsp; · &nbsp; Android 10 or later, 64-bit ARM. Pick a picture from Gallery and send the finished JEF to a connected drive. Physical USB and machine testing are still pending.
 
 Both desktop ZIPs include a practice design and guides. Extract the whole ZIP first. On Windows, keep the files together and run **LaGnome.exe**. On a Mac, open **LaGnome.app**. The green GitHub **Code** button downloads the source files.
 
-> **Preview release · [v0.5.0-preview.1](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1)**
+> **Preview release · [v0.6.0-preview.1](https://github.com/FBruunA/LaGnome/releases/tag/v0.6.0-preview.1)**
 > Windows is unsigned. The Mac app is ad hoc signed and has not been notarized. Your operating system may block the app. A physical MC350E stitch-out, an Intel Mac launch and a Windows launch still need verification. Check the hoop with the machine’s **Trace** key and test on stabilized scrap first.
 
 ![Blue Garden in LaGnome. All eight blue petals share a Wave fill. The lighter petals, leaves and centers have their own patterns.](docs/images/blue-garden.png)
 
-## New in the trace editor
+## Keep designs in the Catalogue
+
+![Stitched thumbnails, threads and sizes for four example designs in the Catalogue](docs/images/catalogue.png)
+
+Open **Catalogue** in the desktop toolbar or **Files → Catalogue** on Android. Choose **Save current** to name a version with your latest edits, or **Import projects** to add existing `.loom` files. Select a thumbnail to pick up where you left off.
+
+**Auto-add** is on by default. When you save a project or successfully export or transfer a JEF, LaGnome keeps an editable copy in this device’s offline catalogue. Use **Save project** for a separate backup.
+
+[Find designs and keep different versions](docs/first-project.md#save-and-reopen-a-design) · [Use the Catalogue on Android](android/README.md#keep-designs-on-your-phone)
+
+## Choose what sews
 
 Open **Trace → Simplify trace** to compare the area count before and after cleanup. Choose a shape or color to **Keep**, **Skip**, **Keep only** or **Change color**. Use **Background → Keep** if the app removed a part you wanted. Turn on **Black outline** for the selection or for the whole design in **Setup**.
 
@@ -23,7 +33,7 @@ Older projects keep their trace. Save a copy before choosing **Retrace with impr
 
 ## Try it with the blue petals
 
-1. Choose **Open** and select **Blue-Garden.loom** from the extracted folder. You can also [download the example separately](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/Blue-Garden.loom).
+1. Choose **Open** and select **Blue-Garden.loom** from the extracted folder. You can also [download the example separately](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/Blue-Garden.loom).
 2. In **Zones**, click **Blue**. The number **8** tells you that all eight petals of the middle flower are selected.
 3. Choose **Zigzag**, then **Preview stitches**. Only the eight selected petals change. **Undo** brings back Wave.
 
@@ -44,7 +54,7 @@ The original example has **6,069 stitches, six spools and five stops**. Open **T
 
 - **[First project](docs/first-project.md)** walks you through installation, the example, your own image and common problems.
 - **[Printable quick start](docs/LaGnome-Quick-Start.pdf)** gives you two pages to keep next to the machine.
-- **[Offline 350E guide](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-350E-Guide.html)** opens in a browser after downloading. The same searchable guide is in the app under **Janome 350E guide** or **F1**.
+- **[Offline 350E guide](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-350E-Guide.html)** opens in a browser after downloading. The same searchable guide is in the app under **Janome 350E guide** or **F1**.
 - **[Machine notes](MACHINE.md)** cover hoop dimensions, file limits, experimental same-thread pauses and Janome’s instructions.
 - **[Report a problem](https://github.com/FBruunA/LaGnome/issues/new)** with the app version, operating system, hoop, steps and expected result. The issue tracker is public. Leave out personal artwork and identifying details.
 

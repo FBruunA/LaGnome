@@ -1,4 +1,14 @@
-# LaGnome 0.5.0 · Trace editor preview
+# LaGnome 0.6.0 · Catalogue preview
+
+The release passed 84 library tests, nine integration tests and ten Android adapter tests. Catalogue checks cover editable copies, exact duplicate detection, retaining earlier versions, saved favorites, disabled auto-add, damaged files, mixed imports and safe removal. The project still opens if the external original moves. A failed secondary copy leaves the verified external save intact.
+
+The [catalogue workflow](tests/catalogue.py) ran against the Rust store in Chromium, WebKit and the Android layout. It checked the empty catalogue, saved an edited design, imported older projects, filtered, renamed and starred designs, canceled a switch, reopened copies and checked that external files survived removal. The browser test uses a temporary folder in place of native pickers.
+
+On an Android 15 emulator the signed APK saved Blue Garden, retained the project and star after restarting, and reopened the 6,069-stitch design. Android Files imported an older Luna moth project, which reopened with 8,018 stitches, five spools and four stops. The tests also exercised the keyboard and thumbnail redraw after an edit.
+
+The guide and area editor suites passed. An independent JEF decoder checked 73 exports with 171,280 stitches. Windows and Intel Mac launches, a physical phone, removable USB storage and a physical 350E stitch-out still need verification.
+
+## Previous report for 0.5.0
 
 The release build passed 79 Rust library tests and nine integration tests. A separate decoder checked 73 JEF exports with 171,280 stitches. The input suite covered 20 successful import cases and rejected malformed examples.
 

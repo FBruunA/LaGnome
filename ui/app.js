@@ -3,6 +3,10 @@
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const svg = {
+  catalogue:'<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+  star:'<path d="m12 2 3.13 6.35 7.01 1.02-5.07 4.94 1.2 6.98L12 18l-6.27 3.29 1.2-6.98-5.07-4.94 7.01-1.02Z"/>',
+  search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+  dots:'<path stroke-width="3.6" d="M5 12h.1M12 12h.1M19 12h.1"/>',
   trace:'<path d="M5 8v9h10M8 5a11 11 0 0 1 11 11"/><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="16" width="5" height="5" rx="1"/>',
   folder:'<path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h8a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 9H4a1 1 0 0 1-1-1Z"/>',
   save:'<path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4Z M7 3v6h9V3M7 21v-8h10v8"/>',
@@ -371,6 +375,7 @@ function load(message) {
   requestSlice(true);
 }
 window.receive = message => {
+  if(catalogue.receive(message))return;
   if(message.type==='inspection' || (message.type==='error' && message.id>=inspectBase)){
     receiveInspection(message);return;
   }
@@ -387,7 +392,9 @@ window.receive = message => {
     case 'cancel': setBusy(false); break;
     case 'success':
       if (message.saved) { savedState=pendingSave; dirty(); if(message.project) projectTitle(message.project); }
-      setBusy(false); toast(message.message); break;
+      setBusy(false); toast(message.message);
+      if(message.catalogueWarning)modal('Catalogue copy unavailable','<p>'+e(message.catalogueWarning)+'</p>');
+      break;
     case 'error':
       if (message.id != null) finishSlice(message);
       else {
@@ -2004,6 +2011,7 @@ $('help').onclick=() => {
     '<h3>Try eight fills</h3><p>Choose a profile and a pattern in either order. For example, Bold logo keeps 0.40 mm spacing when you pick Wave. A local pattern keeps following profile density. Lock all settings to freeze a recipe. Choose Fill or Fill + outline to enable patterns. Try Scallop for arches, Honeycomb for open cells, Diamond for crossed lines or Ripple for rings. Open Pattern sampler below to compare all eight in Preview.</p>'+
     '<h3>Choose thread</h3><p>Color changes automatically add stops. Single thread preserves regions and remaps them to one spool. For a solid silhouette, set Max colors to 1. Editing colors or background resets thread assignments.</p>'+
     '<h3>Slice and preview</h3><p>Edits update the plan automatically. Slice rebuilds it. Press Space to simulate, enter a stitch number or use the arrows to step through stitches and P to pin a pause. Switch jump lines with J or the grid with G. The playback speed is for inspection only.</p>'+
+    '<h3>Catalogue</h3><p>Import older .loom projects or choose Save current to keep an editable copy here. Auto-add stores a version on this device when you save a project or export JEF.</p>'+
     '<h3>Save and export</h3><p>Save a .loom project for editing. Export JEF for the machine. Use a machine-formatted USB drive and place the JEF file in Embf5/MyDesign. Verify the hoop, placement and stops on a test piece first.</p>'+
     '<h3>Sample designs</h3><div class="demos"><button id="demo" class="outline button">Luna moth</button><button id="gnomeDemo" class="primary button">LaGnome</button><button id="patternDemo" class="outline button">Pattern sampler</button></div>');
   $('patternDemo').onclick=() => { $('dialog').close(); send('sampler'); };
@@ -2054,5 +2062,201 @@ document.addEventListener('keydown',ev => {
 });
 $('setup').inert=$('sequence').inert=true;
 $('slice').disabled=true;
+// The native store owns all catalogue files. Cards carry no paths or embedded projects.
+const catalogue = (() => {
+  const panel=$('library'), form=$('designAction'), scroller=$('catalogueScroll');
+  const search=$('findDesign'), hoop=$('hoopFilter'), sort=$('catalogueSort'), favorites=$('onlyFavorites');
+  const perPage=12;
+  let items=[], page=0, revision=0, pending='', automatic=true, focusKey='', images={};
+  function notice(text,warning=false){
+    $('catalogueStatus').textContent=text;
+    $('catalogueStatus').classList.toggle('warn',warning);
+    $('catalogueStatus').hidden=!text;
+  }
+  function request(action,fields={}){
+    if(pending)return;
+    pending=action;
+    panel.setAttribute('aria-busy','true');
+    for(const node of panel.children)if(node!==$('catalogueStatus'))node.inert=true;
+    notice(({list:'Loading designs…',import:'Adding projects…',open:'Opening design…',add:'Saving a copy…'})[action]||'Updating catalogue…');
+    send('catalogue',{action,...fields});
+  }
+  function unlock(){
+    pending='';
+    panel.setAttribute('aria-busy','false');
+    for(const node of panel.children)node.inert=false;
+  }
+  function dismiss(){
+    if(form.open)form.close();
+    if(panel.open)panel.close();
+    revision++;
+    items=[];images={};$('designCards').replaceChildren();unlock();
+  }
+  function back(){
+    if(form.open)form.close();
+    else if(!pending)dismiss();
+  }
+  panel.oncancel=ev=>{ev.preventDefault();back();};
+  $('closeLibrary').onclick=back;
+  $('cancelDesign').onclick=back;
+  function reset(){
+    search.value='';hoop.value='';sort.value='recent';active(favorites,false);
+    page=0;focusKey='';
+  }
+  function show(){
+    if(busy()||drag||dragRow||panel.open||document.querySelector('dialog[open]'))return;
+    pause();reset();
+    $('saveDesign').disabled=!settings;
+    $('libraryEmpty').hidden=$('libraryPages').hidden=$('catalogueTools').hidden=true;
+    $('catalogueCount').textContent='On this device';
+    panel.showModal();
+    request('list');
+  }
+  function placeImages(){
+    for(const img of panel.querySelectorAll('img[data-thumb]')){
+      const url=images[img.dataset.thumb];
+      if(url && url.startsWith('data:image/png;base64,')){
+        img.src=url;img.hidden=false;
+        img.previousElementSibling.hidden=true;
+      }
+    }
+  }
+  function card(item){
+    const key=item.key,title=e(item.name);
+    const date=new Date(item.modified);
+    const saved=date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+' · '+date.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+    const spools=item.threads.slice(0,7).map(id=>'<i style="background:'+css(id)+'" title="'+e(thread(id))+'"></i>').join('');
+    const stats=item.stitches ? fmt(item.stitches)+' stitches' : 'Artwork only';
+    return '<article class="designTile">'+
+      '<button class="openDesign" data-open="'+key+'" aria-label="Open '+title+'" title="'+title+' · '+e(date.toLocaleString())+'">'+
+      '<span class="designPreview"><span>'+icon('image')+'</span><img hidden alt="" data-thumb="'+key+'"></span>'+
+      '<span class="designMeta"><strong>'+title+'</strong><span>'+stats+'</span><span>'+dimensions(item.size)+'</span></span></button>'+
+      '<span class="designHoop">Hoop '+e(item.hoop)+'</span>'+
+      '<button class="designStar" aria-label="Favorite '+title+'" title="Favorite" aria-pressed="'+item.favorite+'" data-star="'+key+'">'+icon('star')+'</button>'+
+      '<div class="designDetails"><span class="designSwatches" aria-label="'+item.threads.length+' spools">'+spools+'</span>'+
+      '<button data-options="'+key+'" aria-label="Options for '+title+'" title="Design options">'+icon('dots')+'</button></div>'+
+      '<span class="designDate" title="'+e(date.toLocaleString())+'">'+e(saved)+'</span></article>';
+  }
+  function render(resetScroll=false){
+    const y=resetScroll?0:scroller.scrollTop;
+    const q=search.value.toLocaleLowerCase().trim();
+    const filtered=items.filter(d=>(!q||(d.name+' '+d.source).toLocaleLowerCase().includes(q)) &&
+      (!hoop.value||d.hoop===hoop.value) && (!favorites.classList.contains('active')||d.favorite));
+    if(sort.value==='name')filtered.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+    const pages=Math.ceil(filtered.length/perPage);
+    page=clamp(page,0,Math.max(0,pages-1));
+    const cards=filtered.slice(page*perPage,(page+1)*perPage);
+    const count=(filtered.length!==items.length?fmt(filtered.length)+' of ':'')+fmt(items.length);
+    $('catalogueCount').textContent=count+(items.length===1?' design':' designs')+' · On this device';
+    $('catalogueTools').hidden=!items.length;
+    $('designCards').innerHTML=cards.map(card).join('');
+    $('libraryEmpty').hidden=!!cards.length;
+    if(!cards.length){
+      $('libraryEmpty').querySelector('h3').textContent=items.length?'No matching designs':'Keep your designs together';
+      $('libraryEmpty').querySelector('p').textContent=items.length?'Try another name or change the filters.':
+        'Choose Import projects to bring in existing .loom files, or Save current to keep an editable copy of the design on your hoop.';
+      $('clearFilters').hidden=!items.length;
+    }
+    $('libraryPages').hidden=pages<=1;
+    $('olderPage').disabled=page===0;
+    $('newerPage').disabled=page>=pages-1;
+    $('pageCount').textContent=(page+1)+' / '+pages;
+    const keys=cards.map(d=>d.key);
+    revision++;
+    images=Object.fromEntries(keys.filter(k=>images[k]).map(k=>[k,images[k]]));
+    placeImages();
+    const missing=keys.filter(k=>!images[k]);
+    if(missing.length)send('catalogue',{action:'thumbs',keys:missing,revision});
+    scroller.scrollTop=y;
+    if(focusKey){
+      (panel.querySelector('[data-'+focusKey+']') || $('closeLibrary')).focus({preventScroll:true});
+      focusKey='';
+    }
+  }
+  function changed(){page=0;notice('');render(true);}
+  search.oninput=hoop.onchange=sort.onchange=changed;
+  favorites.onclick=()=>{active(favorites,!favorites.classList.contains('active'));changed();};
+  $('clearFilters').onclick=()=>{reset();changed();};
+  for(const [id,by] of [['olderPage',-1],['newerPage',1]])$(id).onclick=()=>{
+    page+=by;render(true);panel.querySelector('[data-open]')?.focus({preventScroll:true});
+  };
+  $('automaticDesigns').onchange=ev=>request('automatic',{enabled:ev.target.checked});
+  $('importDesigns').onclick=()=>request('import');
+  function editCard(mode,item){
+    const creating=mode==='add',removing=mode==='remove',menu=mode==='options';
+    const title=item?.name || $('filename').textContent.replace(/^Sample · /,'').replace(/\.[^.]+$/,'').slice(0,80);
+    $('actionTitle').textContent=menu?title:removing?'Remove this copy?':creating?'Save to catalogue':'Rename design';
+    const help=creating?'Keep the current artwork, threads and stitch settings on this device. Use Save project for a separate .loom backup.':
+      removing?'“'+title+'” will be removed from this device’s catalogue. This cannot be undone. External files will stay unchanged.':'Only the catalogue name will change.';
+    $('actionBody').innerHTML=menu?
+      '<p>'+e(new Date(item.modified).toLocaleString())+' · Hoop '+item.hoop+'</p>'+
+      '<div class="designButtons"><button id="deleteCopy" class="danger">Remove</button><button class="outline" id="renameCopy">Rename</button></div>':
+      (removing?'':'<label>Design name<input id="designName" type="text" maxlength="80" autocomplete="off" aria-describedby="nameHint"></label><p class="invalidName" role="alert" id="nameHint" hidden>Remove file separators, special characters or the final dot.</p>')+
+      '<p>'+e(help)+'</p><div class="designButtons"><button class="outline" id="backDesign">Cancel</button>'+
+      '<button id="confirmDesign" class="'+(removing?'danger':'primary')+'">'+(creating?'Save copy':removing?'Remove copy':'Rename')+'</button></div>';
+    if(!form.open)form.showModal();
+    if(menu){
+      $('deleteCopy').onclick=()=>editCard('remove',item);
+      $('renameCopy').onclick=()=>editCard('rename',item);
+      return;
+    }
+    $('backDesign').onclick=()=>form.close();
+    const input=$('designName'),confirm=$('confirmDesign');
+    if(input){
+      input.value=creating?title.replace(/[\\/:*?"<>|]/g,'_').replace(/\.+$/,''):title;
+      input.oninput=()=>{
+        const value=input.value.trim();
+        const invalid=/[\\/:*?"<>|\x00-\x1f]|\.$/.test(value);
+        $('nameHint').hidden=!invalid;
+        input.setAttribute('aria-invalid',String(invalid));
+        confirm.disabled=!value||invalid;
+      };
+      input.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();confirm.click();}};
+      input.oninput();input.focus();input.select();
+    }else $('backDesign').focus();
+    confirm.onclick=()=>{
+      const name=input?.value.trim();
+      form.close();
+      request(mode,creating?{name,settings}:removing?{key:item.key}:{key:item.key,name});
+    };
+  }
+  $('saveDesign').onclick=()=>editCard('add');
+  $('designCards').onclick=ev=>{
+    const button=ev.target.closest('button');
+    if(!button||pending)return;
+    const {open,star,options}=button.dataset;
+    const key=open||star||options;
+    const item=items.find(d=>d.key===key);
+    if(!item)return;
+    if(options)editCard('options',item);
+    else if(star){focusKey='star="'+key+'"';request('favorite',{key,value:!item.favorite});}
+    else request('open',{key});
+  };
+  function receive(m){
+    if(m.type==='catalogueThumbs'){
+      if(panel.open&&m.revision===revision){Object.assign(images,m.images);placeImages();}
+      return true;
+    }
+    if(!panel.open)return false;
+    if(m.type==='image'){dismiss();return false;}
+    if(m.type==='catalogue'||(pending&&(m.type==='cancel'||(m.type==='error'&&m.id==null)))){
+      const mode=pending;
+      unlock();setBusy(false);
+      if(m.type==='catalogue'){
+        items=m.items;automatic=m.automatic;
+        if(mode==='add'||mode==='import')reset();
+        render(mode==='list'||mode==='add'||mode==='import');
+        const warning=m.unavailable?m.unavailable+' unreadable copies. Import the original .loom files again.':'';
+        notice([m.message,warning].filter(Boolean).join(' · '),!!warning);
+      }else notice(m.message||'',m.type==='error');
+      $('automaticDesigns').checked=automatic;
+      return true;
+    }
+    return false;
+  }
+  $('catalogue').onclick=show;
+  return {show,back,receive};
+})();
+
 send('ready');
 })();

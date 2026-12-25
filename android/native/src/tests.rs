@@ -104,7 +104,11 @@ fn shared_preview_export_svg_and_preservation_of_the_current_project() {
         Some(&jef),
     );
     assert_eq!(wrote["suggested"], "PATTERNS.JEF");
-    assert_eq!(fs::read(&jef).unwrap(), reference);
+    // Independent encodes can cross a second boundary in the JEF timestamp.
+    let verified = fs::read(&jef).unwrap();
+    assert_eq!(&verified[..8], &reference[..8]);
+    assert!(verified[8..22].iter().all(u8::is_ascii_digit));
+    assert_eq!(&verified[22..], &reference[22..]);
     assert_eq!(fs::read(&bogus).unwrap(), b"broken");
 
     let svg = dir.path().join("staging.svg");
@@ -126,7 +130,7 @@ fn shared_preview_export_svg_and_preservation_of_the_current_project() {
         Some(&jef),
     );
     assert_eq!(invalid["type"], "error");
-    assert_eq!(fs::read(&jef).unwrap(), reference);
+    assert_eq!(fs::read(&jef).unwrap(), verified);
     ask(&mut session, json!({"type":"close"}), None);
     assert!(session.current.is_none());
 }
@@ -225,4 +229,202 @@ fn inspecting_cleanup_never_changes_pending_saves_or_active_settings() {
     );
     let done = ask(&mut session, json!({"type":"savedAs"}), Some(&public));
     assert_eq!(done["project"], "public.loom");
+}
+
+fn catalogue_session() -> (tempfile::TempDir, Session, Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = Session::default();
+    let root = dir.path().join("Catalogue");
+    assert_eq!(
+        ask(&mut session, json!({"type":"ready"}), Some(&root))["type"],
+        "init"
+    );
+    let image = dir.path().join("Patch.ppm");
+    let mut bytes = b"P6\n16 16\n255\n".to_vec();
+    for i in 0..256 {
+        bytes.extend_from_slice(if i % 16 < 8 {
+            &[255, 0, 0]
+        } else {
+            &[0, 0, 255]
+        });
+    }
+    fs::write(&image, bytes).unwrap();
+    let doc = ask(&mut session, json!({"type":"open"}), Some(&image));
+    assert_eq!(doc["type"], "image");
+    let mut settings = doc["settings"].clone();
+    settings["width"] = json!(30.0);
+    (dir, session, settings)
+}
+
+fn list(session: &mut Session) -> Vec<Value> {
+    let reply = ask(session, json!({"type":"catalogue","action":"list"}), None);
+    assert_eq!(reply["type"], "catalogue");
+    reply["items"].as_array().unwrap().clone()
+}
+
+#[test]
+fn catalogue_routes_keep_the_editor_unchanged_until_open() {
+    let (_dir, mut session, settings) = catalogue_session();
+    let current = session.current.as_ref().unwrap().settings.width;
+    let add = json!({"type":"catalogue","action":"add","name":"Small patch","settings":settings});
+    let result = ask(&mut session, add, None);
+    assert_eq!(result["automatic"], true);
+    let key = result["items"][0]["key"].as_str().unwrap();
+    let thumbs = ask(
+        &mut session,
+        json!({"type":"catalogue","action":"thumbs","revision":19,"keys":[key]}),
+        None,
+    );
+    assert_eq!(thumbs["type"], "catalogueThumbs");
+    assert_eq!(thumbs["revision"], 19);
+    assert!(
+        thumbs["images"][key]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/png;base64,")
+    );
+    let like = json!({"type":"catalogue","action":"favorite","key":key,"value":true});
+    assert_eq!(ask(&mut session, like, None)["items"][0]["favorite"], true);
+    let rename = json!({"type":"catalogue","action":"rename","key":key,"name":"Ny 🦋"});
+    assert_eq!(ask(&mut session, rename, None)["items"][0]["name"], "Ny 🦋");
+    let bad = json!({"type":"catalogue","action":"open","key":"../Patch.ppm"});
+    assert_eq!(ask(&mut session, bad, None)["type"], "error");
+    assert_eq!(session.current.as_ref().unwrap().settings.width, current);
+    assert!(session.current.as_ref().unwrap().project.is_none());
+    let opened = ask(
+        &mut session,
+        json!({"type":"catalogue","action":"open","key":key}),
+        None,
+    );
+    assert_eq!(opened["project"], "Ny 🦋.loom");
+    assert_eq!(opened["settings"], settings);
+    let remove = json!({"type":"catalogue","action":"remove","key":key});
+    assert_eq!(ask(&mut session, remove, None)["items"], json!([]));
+    assert_eq!(
+        session.current.as_ref().unwrap().display_name(),
+        "Ny 🦋.loom"
+    );
+}
+
+#[test]
+fn only_verified_copies_populate_the_catalogue_with_the_staged_recipe() {
+    let (dir, mut session, mut settings) = catalogue_session();
+    let stage = dir.path().join("out.loom");
+    let jef = dir.path().join("PATCH.JEF");
+    let save = json!({"type":"save","settings":settings});
+    let confirm = json!({"type":"savedAs"});
+    let name = Path::new("Custom.loom");
+    ask(&mut session, save.clone(), Some(&stage));
+    ask(&mut session, json!({"type":"cancel"}), None);
+    assert_eq!(
+        ask(&mut session, confirm.clone(), Some(name))["type"],
+        "error"
+    );
+    ask(&mut session, save, Some(&stage));
+    let snapshot = dir.path().join("Recovered.loom");
+    ask(
+        &mut session,
+        json!({"type":"snapshot","settings":{"width":11.0}}),
+        Some(&snapshot),
+    );
+    assert!(list(&mut session).is_empty());
+    assert_eq!(ask(&mut session, confirm, Some(name))["saved"], true);
+    let cards = list(&mut session);
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0]["name"], "Custom");
+    assert_eq!(cards[0]["size"][0], 30.0);
+    assert!(session.pending.is_none());
+    settings["width"] = json!(24.);
+    let export = json!({"type":"export","settings":settings});
+    let verified = json!({"type":"exported"});
+    assert_eq!(
+        ask(&mut session, export.clone(), Some(&jef))["staged"],
+        true
+    );
+    assert_eq!(list(&mut session).len(), 1);
+    ask(&mut session, json!({"type":"cancel"}), None);
+    assert_eq!(
+        ask(&mut session, verified.clone(), Some(&jef))["type"],
+        "error"
+    );
+    ask(&mut session, export, Some(&jef));
+    let receipt = ask(&mut session, verified.clone(), Some(&jef));
+    assert_eq!(receipt["saved"], false);
+    assert!(receipt.get("catalogueWarning").is_none());
+    assert!(session.pending.is_none());
+    let cards = list(&mut session);
+    assert_eq!(cards.len(), 2);
+    assert!(cards.iter().all(|card| card["name"] == "Custom"));
+    assert!(cards.iter().any(|card| card["size"][0] == 24.0));
+    let off = json!({"type":"catalogue","action":"automatic","enabled":false});
+    assert_eq!(ask(&mut session, off, None)["automatic"], false);
+    settings["width"] = json!(27.);
+    ask(
+        &mut session,
+        json!({"type":"export","settings":settings}),
+        Some(&jef),
+    );
+    assert_eq!(ask(&mut session, verified, Some(&jef))["type"], "success");
+    assert_eq!(list(&mut session).len(), 2);
+}
+
+#[test]
+fn failed_secondary_copy_cannot_invalidate_the_verified_file() {
+    let (dir, mut session, settings) = catalogue_session();
+    fs::write(dir.path().join("Catalogue"), b"occupied").unwrap();
+    let stage = dir.path().join("out.loom");
+    ask(
+        &mut session,
+        json!({"type":"save","settings":settings}),
+        Some(&stage),
+    );
+    let receipt = ask(
+        &mut session,
+        json!({"type":"savedAs"}),
+        Some(Path::new("Saved.loom")),
+    );
+    assert_eq!(receipt["saved"], true);
+    assert_eq!(receipt["project"], "Saved.loom");
+    assert!(receipt["catalogueWarning"].is_string());
+    assert!(session.pending.is_none());
+    assert_eq!(Document::open(&stage).unwrap().settings.width, 30.);
+}
+
+#[test]
+fn staged_batch_import_preserves_equal_filenames_and_rejects_untrusted_paths() {
+    let (dir, mut session, mut settings) = catalogue_session();
+    let stage = dir.path().join("catalogue-import-123");
+    for i in 0..3 {
+        let folder = stage.join(i.to_string());
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("Garden.loom");
+        if i < 2 {
+            settings["width"] = json!(23.0 + i as f64);
+            ask(
+                &mut session,
+                json!({"type":"snapshot","settings":settings}),
+                Some(&path),
+            );
+        } else {
+            fs::write(&path, b"broken").unwrap();
+        }
+    }
+    let import = json!({"type":"catalogue","action":"import","paths":[stage]});
+    for path in [None, Some(dir.path())] {
+        assert_eq!(ask(&mut session, import.clone(), path)["type"], "error");
+    }
+    assert!(list(&mut session).is_empty());
+    let imported = ask(&mut session, import.clone(), Some(&stage));
+    let cards = imported["items"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    assert!(cards.iter().all(|card| card["name"] == "Garden"));
+    assert_eq!(
+        session.current.as_ref().unwrap().display_name(),
+        "Patch.ppm"
+    );
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path(), stage.join("3")).unwrap();
+        assert_eq!(ask(&mut session, import, Some(&stage))["type"], "error");
+    }
 }

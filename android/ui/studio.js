@@ -91,6 +91,7 @@ $('playerTools').onclick=()=>{
 };
 $('gallery').onclick=()=>{pause();send('gallery');};
 $('files').onclick=fileMenu;
+$('library').addEventListener('close',()=>send('catalogueClosed'));
 q('.brand').onclick=fileMenu;
 function item(id,art,title,hint=''){
   return '<button class="phoneItem" id="'+id+'">'+icon(art)+'<span>'+title+(hint?'<small>'+hint+'</small>':'')+'</span>'+icon('right')+'</button>';
@@ -99,6 +100,7 @@ function bind(id,action){ $(id).onclick=()=>{$('dialog').close();action();}; }
 function fileMenu(){
   pause();
   modal('Files & help',
+    item('myDesigns','catalogue','Catalogue','Browse, save or import your designs')+
     item('pickPhoto','gallery','Choose from gallery','Share only the photo you pick')+
     item('browse','folder','Open from Files','Artwork, SVG or a .loom project')+
     item('keepProject','save','Save project','Keep an editable .loom copy')+
@@ -106,7 +108,8 @@ function fileMenu(){
     '<h3>Learn & explore</h3>'+
     item('samples','image','Sample designs')+item('useHelp','help','Using LaGnome on Android')+
     item('fieldGuide','machine','Janome 350E guide')+
-    '<p class="phoneFoot">LaGnome · Android preview 0.5.0 · Offline</p>');
+    '<p class="phoneFoot">LaGnome · Android preview 0.6.0 · Offline</p>');
+  bind('myDesigns',catalogue.show);
   bind('pickPhoto',()=>$('gallery').click());bind('browse',()=>$('open').click());
   bind('keepProject',()=>fileAction('save'));bind('keepArt',()=>fileAction('svg'));
   bind('samples',sampleMenu);bind('useHelp',helpPhone);bind('fieldGuide',()=>$('guide').click());
@@ -123,6 +126,7 @@ function helpPhone(){
     '<h3>Check the hoop</h3><p>Pick your hoop and fabric profile in Setup. Pinch to zoom. In Arrange, drag your picture to move it or pull a corner to resize. In Preview, dragging moves the view only.</p>'+
     '<h3>Try the blue petals</h3><p>Open Blue Garden. Tap Zones → Blue → Zigzag. Eight petals change at once. Undo restores Wave. For more than one color, enable Select multiple and tap your swatches. Swipe up at the panel title for more space.</p>'+
     '<h3>Review the thread order</h3><p>Changes slice automatically. Use Threads for spools and pauses. Expand the timeline with its arrow, choose a stitch and tap Pause here. Extra same-thread stops need testing on scrap.</p>'+
+    '<h3>Catalogue</h3><p>Tap Files → Catalogue for saved designs. Import older .loom projects or choose Save current to keep your edits here. Auto-add keeps a copy on this device when saving a project or exporting a JEF.</p>'+
     '<h3>Save and transfer</h3><p>Files → Save project keeps a .loom copy. Export writes the machine file. Connect a 2 GB or smaller USB stick, select its Embf5/MyDesign folder and confirm the transfer. Wait for verification and eject in Android Files.</p>'+
     '<h3>Check on the 350E</h3><p>Confirm the hoop and use Trace on the machine. Test with stabilized scrap before sewing on your final fabric.</p>'+item('fullBook','machine','Open 350E guide'));
   bind('fullBook',()=>$('guide').click());
@@ -218,12 +222,13 @@ window.receive=m=>{
   if(m.type==='transferred'){
     setBusy(false);dock.inert=false;
     const drive=devices.find(d=>d.id===m.drive);
-    modal('Transfer verified','<div class="sent">'+icon('good')+'<h3>'+e(m.name)+'</h3><p>'+e(drive?.label||m.drive)+' · Embf5 / MyDesign</p></div><p>LaGnome read the file back and checked every byte. Eject the drive in Android Files before disconnecting.</p><p>On the 350E, select USB → MyDesign. Verify the hoop, run Trace and test on scrap.</p><button id="allDone" class="primary transferAction">Done</button>');
+    modal('Transfer verified','<div class="sent">'+icon('good')+'<h3>'+e(m.name)+'</h3><p>'+e(drive?.label||m.drive)+' · Embf5 / MyDesign</p></div>'+(m.catalogueWarning?'<p class="caution">Transfer succeeded. '+e(m.catalogueWarning)+'</p>':'')+'<p>LaGnome read the file back and checked every byte. Eject the drive in Android Files before disconnecting.</p><p>On the 350E, select USB → MyDesign. Verify the hoop, run Trace and test on scrap.</p><button id="allDone" class="primary transferAction">Done</button>');
     bind('allDone',()=>{});return;
   }
   if(m.type==='recovered'){savedState=null;dirty(true);toast('Restored unsaved work · Files → Save project');return;}
   if(m.type==='back'){
-    if($('manual').open)$('closeBook').click();
+    if($('library').open)catalogue.back();
+    else if($('manual').open)$('closeBook').click();
     else if($('transfer').open)$('transfer').close();
     else if($('dialog').open)$('dialog').close();
     else if(body.classList.contains('expanded'))body.classList.remove('expanded');
