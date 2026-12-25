@@ -1,0 +1,42 @@
+<div id="modeBar">
+  <button id="options" aria-label="View tools" title="View tools"></button>
+</div>
+<div id="phoneInfo">
+  <button id="spec" aria-label="Hoop and profile"></button>
+  <button id="usb" aria-label="USB drive status"></button>
+</div>
+<div id="measureBar">
+  <button id="measure" aria-label="Dimensions and design checks"></button>
+</div>
+<div id="phoneTrack">
+  <button id="playerTools" aria-expanded="false" aria-label="Stitch controls and stops"></button>
+</div>
+<div id="sheetTitle">
+  <button id="closeSheet" aria-label="Close settings"></button>
+  <strong id="sheetName"></strong>
+  <button id="doneSheet">Done</button>
+</div>
+<nav id="dock" aria-label="Design tools">
+  <button id="gallery"></button>
+  <button id="files"></button>
+</nav>
+<dialog id="transfer">
+  <header class="heading"><h2>Export JEF</h2><button id="dismissExport" aria-label="Close export"></button></header>
+  <div id="exportBody">
+    <div id="exportSummary"></div>
+    <label id="fileNameRow"><span>Design name</span><span class="stem"><input id="jefName" aria-label="JEF filename" autocomplete="off" autocapitalize="characters" maxlength="8" spellcheck="false"><b>.JEF</b></span></label>
+    <p id="nameError" role="alert" hidden>Use 1–8 letters A–Z or digits. Avoid reserved names like COM1.</p>
+    <div class="driveHeader"><b>Removable drives</b><button id="refresh" class="text">Refresh</button></div>
+    <div id="driveList" aria-live="polite"></div>
+    <div id="usbAdvice"></div>
+    <div id="usbError" role="alert" hidden></div>
+    <button id="phoneSave" class="outline"></button>
+    <button id="driveHelp" class="text">How do I connect a USB stick?</button>
+    <div id="driveSteps" hidden>
+      <p>Connect a 350E-compatible stick (2 GB or smaller) using a USB OTG adapter. Wait for Android Files to show the drive. Some phones require OTG in Settings.</p>
+      <p>Choose the drive and open <b>Embf5 → MyDesign</b>. Tap <b>Use this folder → Allow</b>. If Android blocks the top level, choose a folder inside the drive.</p>
+      <p>No folders yet? Save a built-in design from the 350E to the stick first. Or choose <b>New folder</b> on the drive, name it <b>Embf5</b> and grant access there. LaGnome creates <b>MyDesign</b>.</p>
+      <p>After verification, eject in Android Files. On the machine, choose USB → MyDesign, then check the hoop with Trace and test on scrap.</p>
+    </div>
+  </div>
+</dialog>

@@ -1,0 +1,8 @@
+target/
+*.p12
+*.jks
+*.keystore
+password
+*.apk*
+__pycache__/
+!assets/Blue-Garden.loom

@@ -1,10 +1,12 @@
 # <img src="ui/gnome.png" width="49" alt=""> LaGnome
 
-Turn a picture into a **Janome Memory Craft 350E** embroidery design on Windows or Mac. LaGnome traces the shapes, suggests thread colors and shows you every stitch before you export a JEF file. Your artwork stays on your computer.
+Turn a picture into a **Janome Memory Craft 350E** embroidery design on Windows, Mac or Android. LaGnome traces the shapes, suggests thread colors and shows you every stitch before you export a JEF file. Your artwork stays on your device.
 
 **[Windows x64 ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-Windows-x64.zip)** &nbsp; · &nbsp; **[Mac · Apple silicon and Intel ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-macOS-Universal.zip)** &nbsp; · &nbsp; **[First project](docs/first-project.md)** &nbsp; · &nbsp; **[Print the quick start ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-Quick-Start.pdf)**
 
-Both app ZIPs include a practice design and guides. Extract the whole ZIP first. On Windows, keep the files together and run **LaGnome.exe**. On a Mac, open **LaGnome.app**. The green GitHub **Code** button downloads the source files.
+**[Android preview · Download APK ↓](https://github.com/FBruunA/LaGnome/releases/download/android-v0.4.0-preview.1/LaGnome-Android-arm64.apk)** &nbsp; · &nbsp; **[Phone and USB guide](android/README.md)** &nbsp; · &nbsp; Android 10 or later, 64-bit ARM. Pick a picture from Gallery and send the finished JEF to a connected drive. Physical USB and machine testing are still pending.
+
+Both desktop ZIPs include a practice design and guides. Extract the whole ZIP first. On Windows, keep the files together and run **LaGnome.exe**. On a Mac, open **LaGnome.app**. The green GitHub **Code** button downloads the source files.
 
 > **Preview release · [v0.4.0](https://github.com/FBruunA/LaGnome/releases/tag/v0.4.0)**
 > Windows is unsigned. The Mac app is ad hoc signed and has not been notarized. Your operating system may block the app. A physical MC350E stitch-out, an Intel Mac launch and a Windows launch still need verification. Check the hoop with the machine’s **Trace** key and test on stabilized scrap first.
@@ -40,7 +42,7 @@ The original example has **6,069 stitches, six spools and five stops**. Open **T
 
 ## For developers
 
-LaGnome uses Rust for tracing, stitch planning and JEF export. The desktop interface runs in a native webview.
+LaGnome uses Rust for tracing, stitch planning and JEF export. The desktop interface runs in a native webview. See [Android builds and tests](android/BUILD.md) for the phone app.
 
 [Build and test](REFERENCE.md#native-builds) · [Formats and settings](REFERENCE.md) · [Validation report](AUDIT.md) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
