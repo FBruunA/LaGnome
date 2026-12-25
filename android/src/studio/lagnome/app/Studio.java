@@ -38,6 +38,7 @@ public final class Studio extends Activity {
         action -> new Thread(null, action, "LaGnome digitizer", 12L * 1024 * 1024));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicLong last = new AtomicLong();
+    private final AtomicLong lastInspection = new AtomicLong();
     private WebView web;
     private WebMessagePort port;
     private DriveStore drives;
@@ -234,17 +235,20 @@ public final class Studio extends Activity {
             return;
         }
         if("scan".equals(cmd)){scan();return;}
-        if("slice".equals(cmd)){
-            final long n=last.incrementAndGet();
-            lastSlice=raw;
+        if("slice".equals(cmd) || "inspect".equals(cmd)){
+            // Candidate traces must not replace the recoverable editor settings.
+            final boolean inspect="inspect".equals(cmd);
+            final AtomicLong revision=inspect ? lastInspection : last;
+            final long n=revision.incrementAndGet();
+            if(!inspect)lastSlice=raw;
             JOBS.execute(()->{
-                if(n!=last.get() || closed)return;
+                if(n!=revision.get() || closed)return;
                 String response;
                 try {response=rust(raw,"");}
                 catch(Exception|OutOfMemoryError ex){
                     response=json("type","error","id",msg.optLong("id"),"message","Try a smaller design or fewer colors.").toString();
                 }
-                if(n==last.get())emit(response);
+                if(n==revision.get())emit(response);
             });
             return;
         }

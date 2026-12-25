@@ -196,3 +196,33 @@ fn private_recovery_snapshot_is_independent_of_public_save_state() {
         "public.loom"
     );
 }
+
+#[test]
+fn inspecting_cleanup_never_changes_pending_saves_or_active_settings() {
+    let mut session = Session::default();
+    let tmp = tempfile::tempdir().unwrap();
+    let sample = ask(&mut session, json!({"type":"sampler"}), None);
+    let public = tmp.path().join("public.loom");
+    let save = json!({"type":"save","settings":sample["settings"]});
+    assert_eq!(ask(&mut session, save, Some(&public))["staged"], true);
+    let request = json!({"type":"inspect","id":43,"settings":{"cleanup":6,"width":46,"colors":1}});
+    let inspected = ask(&mut session, request, None);
+    assert_eq!(inspected["type"], "inspection");
+    assert_eq!(inspected["id"], 43);
+    assert!(inspected.get("plan").is_none());
+    for bad in [json!({"cleanup":7}), json!({"cleanup":"invalid"})] {
+        let response = ask(
+            &mut session,
+            json!({"type":"inspect","id":44,"settings":bad}),
+            None,
+        );
+        assert_eq!(response["type"], "error");
+        assert_eq!(response["id"], 44);
+    }
+    assert_eq!(
+        serde_json::to_value(&session.current.as_ref().unwrap().settings).unwrap(),
+        sample["settings"]
+    );
+    let done = ask(&mut session, json!({"type":"savedAs"}), Some(&public));
+    assert_eq!(done["project"], "public.loom");
+}

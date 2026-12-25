@@ -1,16 +1,22 @@
 //! Image-space palette detection. The same artwork, color budget and background
 //! choice always yield the same source indices, even after changing hoop or size.
 use super::*;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
+
+#[cfg(test)]
+mod tests;
 
 pub(super) struct Indexed {
     pub w: usize,
     pub h: usize,
     pub pixels: Vec<u8>,
     pub palette: Vec<u8>,
+    pub colors_rgb: Vec<[u8; 3]>,
+    pub background_source: Option<usize>,
 }
 
 type Lab = [f64; 3];
+type Rgb = [u8; 3];
 
 /// OKLab on linearized sRGB. Distances are used for both clustering and thread
 /// matches, so hue changes are treated consistently across the two steps.
@@ -149,24 +155,22 @@ pub fn recommend_background(image: &RgbaImage) -> bool {
     if image.width() < 3 || image.height() < 3 || image.pixels().any(|p| p[3] < 255) {
         return false;
     }
-    let (w, h, pixels) = sample(image);
+    let (w, h, mut pixels) = sample(image);
     let Some((bg, border)) = edge(&pixels, w, h) else {
         return false;
     };
+    let tolerance = background_tolerance(&pixels, &border, w, h, bg);
     let matching = border
         .iter()
-        .filter(|&&i| pixels[i].is_some_and(|p| is_background(p, bg)))
+        .filter(|&&i| pixels[i].is_some_and(|p| deviation(p, bg) <= tolerance))
         .count();
-    if matching * 100 < border.len() * 94 {
+    if matching * 100 < border.len() * 88 {
         return false;
     }
+    flood(&mut pixels, w, h, border, |p| deviation(p, bg) <= tolerance);
     let mut bins = [0usize; 4096];
     let mut foreground = 0usize;
-    for rgb in pixels
-        .into_iter()
-        .flatten()
-        .filter(|&p| !is_background(p, bg))
-    {
+    for rgb in pixels.into_iter().flatten() {
         let [r, g, b] = rgb.map(|c| c as usize >> 4);
         bins[(r << 8) | (g << 4) | b] += 1;
         foreground += 1;
@@ -184,17 +188,210 @@ fn remove_background(pixels: &mut [Option<[u8; 3]>], w: usize, h: usize) {
     let Some((bg, border)) = edge(pixels, w, h) else {
         return;
     };
+    flood(pixels, w, h, border, |p| is_background(p, bg));
+}
+
+fn flood(
+    pixels: &mut [Option<Rgb>],
+    w: usize,
+    h: usize,
+    border: Vec<usize>,
+    matches: impl Fn(Rgb) -> bool,
+) {
     let mut queue = VecDeque::from(border);
     while let Some(i) = queue.pop_front() {
         let Some(p) = pixels[i] else {
             continue;
         };
-        if !is_background(p, bg) {
+        if !matches(p) {
             continue;
         }
         pixels[i] = None;
         queue.extend(neighbors(i, w, h));
     }
+}
+
+fn deviation(a: Rgb, b: Rgb) -> u8 {
+    (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
+}
+
+/// Bound the flood against one fixed matte color, never against the previous
+/// pixel. A coherent area of off-white is evidence of ink even on white paper.
+/// A broad tolerance is useful for compression ringing only when no such ink
+/// intervenes. Exact borders of graphics with very few colors need no tolerance.
+fn background_tolerance(
+    pixels: &[Option<Rgb>],
+    border: &[usize],
+    w: usize,
+    h: usize,
+    bg: Rgb,
+) -> u8 {
+    let mut noise: Vec<_> = border
+        .iter()
+        .filter_map(|&i| pixels[i].map(|p| deviation(p, bg)))
+        .collect();
+    let index = noise.len() * 4 / 5;
+    let noise = *noise.select_nth_unstable(index).1;
+    if noise == 0 && limited_palette(pixels).is_some() {
+        return 0;
+    }
+    let mut tolerance = 20;
+    if w >= 3 && h >= 3 {
+        let mut support = [0usize; 21];
+        for y in 1..h - 1 {
+            for x in 1..w - 1 {
+                let i = y * w + x;
+                let Some(rgb) = pixels[i] else { continue };
+                let d = deviation(rgb, bg);
+                if d > noise.min(8)
+                    && d <= tolerance
+                    && [i - 1, i + 1, i - w, i + w]
+                        .iter()
+                        .all(|&j| pixels[j] == Some(rgb))
+                {
+                    support[d as usize] += 1;
+                    if support[d as usize] >= (pixels.len() / 4000).max(3) {
+                        tolerance = d - 1;
+                    }
+                }
+            }
+        }
+    }
+    tolerance
+}
+
+fn remove_precise(pixels: &mut [Option<Rgb>], w: usize, h: usize) {
+    if let Some((bg, border)) = edge(pixels, w, h) {
+        // A transparent canvas is already masked. Do not mistake a shape that
+        // happens to touch one edge for a removable sheet of paper.
+        if border.iter().filter(|&&i| pixels[i].is_some()).count() * 4 < border.len() * 3 {
+            return;
+        }
+        let tolerance = background_tolerance(pixels, &border, w, h, bg);
+        // An antialiased edge can otherwise turn into a long thin white zone
+        // whenever an enclosed white detail shares the color of the paper.
+        // Follow only the background side of a blend with a known solid ink.
+        let inks = flat_inks(pixels, w, h).unwrap_or_default();
+        flood(pixels, w, h, border, |p| {
+            if deviation(p, bg) <= tolerance {
+                return true;
+            }
+            if inks.contains(&p) {
+                return false;
+            }
+            inks.iter().any(|&ink| {
+                let Some(axis) = (0..3).max_by_key(|&k| ink[k].abs_diff(bg[k])) else {
+                    return false;
+                };
+                let delta = i32::from(ink[axis]) - i32::from(bg[axis]);
+                let part = i32::from(p[axis]) - i32::from(bg[axis]);
+                delta.abs() > 40
+                    && part * delta > 0
+                    && 2 * part.abs() < delta.abs()
+                    && (0..3).all(|k| {
+                        let error = delta * (i32::from(p[k]) - i32::from(bg[k]))
+                            - part * (i32::from(ink[k]) - i32::from(bg[k]));
+                        error.abs() <= 2 * delta.abs()
+                    })
+            })
+        });
+    }
+}
+
+/// Keep full precision for flat graphics, even for shades in one 5-bit bin.
+/// Stop counting as soon as the image needs a wider palette.
+fn limited_palette(pixels: &[Option<Rgb>]) -> Option<BTreeMap<Rgb, usize>> {
+    let mut exact = BTreeMap::new();
+    for &p in pixels.iter().flatten() {
+        *exact.entry(p).or_default() += 1;
+        if exact.len() > 13 {
+            return None;
+        }
+    }
+    Some(exact)
+}
+
+// A narrow transition band between two flat tones is often an antialiased
+// boundary. Only test colors that have no solid interior of their own.
+fn blended_edge(p: Rgb, cores: &BTreeMap<Rgb, usize>) -> bool {
+    let p = p.map(f64::from);
+    for (i, &left) in cores.keys().enumerate() {
+        let left = left.map(f64::from);
+        for &right in cores.keys().skip(i + 1) {
+            let right = right.map(f64::from);
+            let dot: f64 = (0..3)
+                .map(|k| (right[k] - left[k]) * (p[k] - left[k]))
+                .sum();
+            let t = dot / distance(left, right);
+            if t > 0.
+                && t < 1.
+                && (0..3).all(|k| (left[k] + t * (right[k] - left[k]) - p[k]).abs() <= 1.)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Estimate inks from the insides of patches. A blended edge alone must not
+/// win its own thread over a smaller solid detail. If the evidence for flat
+/// art is weak, defer to the general weighted photo quantizer.
+fn flat_inks(pixels: &[Option<Rgb>], w: usize, h: usize) -> Option<Vec<Rgb>> {
+    let exact = limited_palette(pixels);
+    if let Some(colors) = &exact
+        && (colors.len() <= 2 || w < 3 || h < 3)
+    {
+        return (!colors.is_empty()).then(|| colors.keys().copied().collect());
+    }
+    let mut core = BTreeMap::<Rgb, usize>::new();
+    let mut visible = 0;
+    let step = (w.max(h) / 600).max(1);
+    for y in (1..h - 1).step_by(step) {
+        for x in (1..w - 1).step_by(step) {
+            let i = y * w + x;
+            let Some(p) = pixels[i] else { continue };
+            visible += 1;
+            if [i - 1, i + 1, i - w, i + w]
+                .iter()
+                .all(|&j| pixels[j] == Some(p))
+            {
+                *core.entry(p).or_default() += 1;
+                if core.len() > 256 {
+                    return None;
+                }
+            }
+        }
+    }
+    if let Some(colors) = exact {
+        // A one-pixel stroke may have no interior. Keep such exact colors
+        // when they have repeated support, including on tiny images.
+        let min = visible / 1000;
+        let inks: Vec<_> = colors
+            .into_iter()
+            .filter_map(|(p, n)| {
+                (core.contains_key(&p) || (n >= min.max(2) && !blended_edge(p, &core))).then_some(p)
+            })
+            .collect();
+        return (!inks.is_empty()).then_some(inks);
+    }
+    let mut fields: Vec<_> = core.into_iter().collect();
+    fields.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+    let mut inks = vec![];
+    let mut represented = 0;
+    for (p, count) in fields {
+        if count < (visible / 1000).max(3) {
+            break;
+        }
+        if inks.iter().all(|&c| deviation(p, c) > 8) {
+            inks.push(p);
+            if inks.len() > 12 {
+                return None;
+            }
+        }
+        represented += count;
+    }
+    (!inks.is_empty() && represented * 3 >= visible * 2).then_some(inks)
 }
 
 struct Sample {
@@ -258,11 +455,7 @@ fn cluster(samples: &mut [Sample], n: usize) -> Vec<Lab> {
     centers
 }
 
-pub(super) fn analyze(image: &RgbaImage, settings: &Settings) -> Result<Indexed, String> {
-    let (w, h, mut pixels) = sample(image);
-    if settings.background {
-        remove_background(&mut pixels, w, h);
-    }
+fn histogram(pixels: &[Option<Rgb>]) -> Result<Vec<Sample>, String> {
     let mut bins = vec![[0u32; 4]; 32768];
     for &rgb in pixels.iter().flatten() {
         let b = &mut bins[key(rgb)];
@@ -271,7 +464,7 @@ pub(super) fn analyze(image: &RgbaImage, settings: &Settings) -> Result<Indexed,
         }
         b[3] += 1;
     }
-    let mut samples: Vec<_> = bins
+    let samples: Vec<_> = bins
         .into_iter()
         .enumerate()
         .filter(|(_, bin)| bin[3] > 0)
@@ -288,6 +481,142 @@ pub(super) fn analyze(image: &RgbaImage, settings: &Settings) -> Result<Indexed,
                 .into(),
         );
     }
+    Ok(samples)
+}
+
+fn precise(
+    w: usize,
+    h: usize,
+    mut pixels: Vec<Option<Rgb>>,
+    s: &Settings,
+) -> Result<Indexed, String> {
+    let original = s.background.then(|| pixels.clone());
+    if s.background {
+        remove_precise(&mut pixels, w, h);
+    }
+    // The sample grid is bounded to 1280². RGB channel sums fit in u32.
+    let mut sums = [[0u32; 4]; 13];
+    let mut labels = vec![EMPTY; w * h];
+    let mut record = |i: usize, source: usize, rgb: Rgb| {
+        for k in 0..3 {
+            sums[source][k] += rgb[k] as u32;
+        }
+        sums[source][3] += 1;
+        labels[i] = source as u8;
+    };
+    if pixels.iter().all(Option::is_none) {
+        // A completely removed opaque field can still be restored. An image
+        // with no opaque pixels to begin with cannot be stitched.
+        if !original
+            .as_ref()
+            .is_some_and(|p| p.iter().any(Option::is_some))
+        {
+            return Err("No visible artwork. Choose a less transparent image.".into());
+        }
+    } else if let Some(inks) = flat_inks(&pixels, w, h).filter(|inks| inks.len() <= s.colors) {
+        // Antialiased RGB samples are mixtures of adjacent inks. Assign each
+        // to the nearest solid field before looking up physical thread codes.
+        for (i, &pixel) in pixels.iter().enumerate() {
+            if let Some(rgb) = pixel {
+                let id = inks.iter().position(|&p| p == rgb).unwrap_or_else(|| {
+                    inks.iter()
+                        .enumerate()
+                        .min_by_key(|&(_, p)| {
+                            (0..3)
+                                .map(|k| i32::from(p[k].abs_diff(rgb[k])).pow(2))
+                                .sum::<i32>()
+                        })
+                        .unwrap()
+                        .0
+                });
+                record(i, id, rgb);
+            }
+        }
+    } else {
+        let mut samples = histogram(&pixels)?;
+        cluster(&mut samples, s.colors);
+        let mut lookup = vec![0; 32768];
+        for entry in samples {
+            lookup[entry.key] = entry.cluster;
+        }
+        for (i, &pixel) in pixels.iter().enumerate() {
+            if let Some(rgb) = pixel {
+                record(i, lookup[key(rgb)], rgb);
+            }
+        }
+    }
+    // Reserved slot 12 represents removed, originally opaque pixels only.
+    // Transparent pixels stay EMPTY, including when a user restores the matte.
+    if let Some(original) = original {
+        for (i, rgb) in original.into_iter().enumerate() {
+            if let Some(rgb) = rgb
+                && pixels[i].is_none()
+            {
+                record(i, 12, rgb);
+            }
+        }
+    }
+    let threads = crate::jef::chart();
+    let chart: Vec<_> = threads.iter().map(|t| lab(t.rgb)).collect();
+    let mut sources = Vec::new();
+    let mut weights = [0u32; 256];
+    for (source, [r, g, b, count]) in sums.into_iter().enumerate() {
+        if count == 0 {
+            continue;
+        }
+        let rgb = [r, g, b].map(|v| ((v + count / 2) / count) as u8);
+        let thread = threads[nearest(lab(rgb), &chart).0].id;
+        if source != 12 {
+            weights[thread as usize] += count;
+        }
+        sources.push((source == 12, thread, std::cmp::Reverse(count), rgb, source));
+    }
+    // The physical chart is deliberately many-to-one. Keep separate source
+    // indices and let stitch planning combine consecutive matching spools.
+    sources.sort_unstable_by_key(|&(bg, thread, count, rgb, source)| {
+        (
+            bg,
+            std::cmp::Reverse(weights[thread as usize]),
+            thread,
+            count,
+            rgb,
+            source,
+        )
+    });
+    let mut remap = [EMPTY; 256];
+    let mut palette = vec![];
+    let mut colors_rgb = vec![];
+    let mut background_source = None;
+    for (bg, thread, _, rgb, source) in sources {
+        if bg {
+            background_source = Some(palette.len());
+        }
+        remap[source] = palette.len() as u8;
+        palette.push(thread);
+        colors_rgb.push(rgb);
+    }
+    for label in &mut labels {
+        *label = remap[*label as usize];
+    }
+    Ok(Indexed {
+        w,
+        h,
+        pixels: labels,
+        colors_rgb,
+        background_source,
+        palette,
+    })
+}
+
+pub(super) fn analyze(image: &RgbaImage, settings: &Settings) -> Result<Indexed, String> {
+    let (w, h, mut pixels) = sample(image);
+    if settings.precise_trace {
+        return precise(w, h, pixels, settings);
+    }
+    if settings.background {
+        remove_background(&mut pixels, w, h);
+    }
+    let mut samples = histogram(&pixels)?;
     let centers = cluster(&mut samples, settings.colors);
     let threads = crate::jef::chart();
     let chart: Vec<_> = threads.iter().map(|t| lab(t.rgb)).collect();
@@ -317,6 +646,11 @@ pub(super) fn analyze(image: &RgbaImage, settings: &Settings) -> Result<Indexed,
         w,
         h,
         pixels,
+        colors_rgb: palette
+            .iter()
+            .map(|&id| threads[(id - 1) as usize].rgb)
+            .collect(),
+        background_source: None,
         palette,
     })
 }
@@ -325,9 +659,15 @@ pub(super) fn analyze(image: &RgbaImage, settings: &Settings) -> Result<Indexed,
 /// interiors, so JPEG ringing and antialiasing seldom require extra spools.
 /// The full-resolution quantizer still uses every visible pixel.
 pub fn suggested_colors(image: &RgbaImage, background: bool) -> usize {
+    if image.width() == 0 || image.height() == 0 {
+        return 5;
+    }
     let (w, h, mut pixels) = sample(image);
     if background {
-        remove_background(&mut pixels, w, h);
+        remove_precise(&mut pixels, w, h);
+    }
+    if let Some(inks) = flat_inks(&pixels, w, h) {
+        return inks.len().min(12);
     }
     if w < 5 || h < 5 {
         return 5;

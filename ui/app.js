@@ -164,7 +164,7 @@ function layers() {
 }
 let pendingExport=null, resumeFocus=null, startupFailure=null, traceSignature=null;
 const busy=()=>!$('overlay').hidden;
-const signature=s=>JSON.stringify([s.width,s.rotation,s.mirror,s.colors,s.background,s.cleanup,s.x,s.y,s.smoothing,
+const signature=s=>JSON.stringify([s.precise_trace,s.width,s.rotation,s.mirror,s.colors,s.background,s.cleanup,s.x,s.y,s.smoothing,
   s.order.filter(l=>!l.enabled).map(l=>l.source)]);
 const stableTrace=()=>!slicing || signature(settings)===traceSignature;
 function cancelExport() {
@@ -216,6 +216,9 @@ function resetSummary(s,recolor=false) {
   const count=(n,label)=>{ if(n) list.push(fmt(n)+' '+label+(n===1?'':'s')); };
   count(s.zones.length,'zone style');
   count(s.exclude.length,'skipped area');
+  count(s.keep_background.length,'restored background area');
+  count(s.area_threads.length,'area color');
+  count(s.outline_areas.length,'outlined area');
   if (recolor && (s.order.length || s.multicolor)) list.push('thread settings');
   count(s.marks.length+(s.multicolor?.marks.length || 0),'pinned pause');
   return list.join(' · ');
@@ -255,9 +258,9 @@ function edit(apply, opts={}) {
   apply(next);
   if (JSON.stringify(next)===JSON.stringify(prev)) { renderControls(); return; }
   const retrace=geometryChanged(next,prev);
-  const recolor=prev.colors!==next.colors || prev.background!==next.background;
+  const recolor=prev.colors!==next.colors || prev.background!==next.background || prev.precise_trace!==next.precise_trace;
   const summary=resetSummary(prev,recolor);
-  if (retrace && !opts.confirmed && (prev.zones.length || prev.exclude.length || (recolor && (prev.order.length || prev.multicolor)) || (opts.profile && summary))) {
+  if (retrace && !opts.confirmed && (prev.zones.length || prev.exclude.length || prev.keep_background.length || prev.area_threads.length || prev.outline_areas.length || (recolor && (prev.order.length || prev.multicolor || prev.marks.length)) || (opts.profile && summary))) {
     confirmRetrace(prev,next,opts,summary); return;
   }
   revisionNotice('');
@@ -267,7 +270,7 @@ function edit(apply, opts={}) {
     selectedSource=null; palette=[];
   }
   if (retrace) {
-    next.exclude=[]; next.zones=[]; clearSelection();
+    next.exclude=[]; next.zones=[]; next.area_threads=[]; next.keep_background=[]; next.outline_areas=[]; clearSelection();
   }
   const cleared=!keepMarks && (next.marks.length || (!opts.threadEdit && next.multicolor?.marks.length));
   if (!keepMarks) {
@@ -294,7 +297,7 @@ function undo(redo = false) {
   const old = settings;
   settings = from.pop();
   if (geometryChanged(settings,old)) clearSelection();
-  if (settings.colors !== old.colors || settings.background !== old.background) palette = [];
+  if (settings.colors !== old.colors || settings.background !== old.background || settings.precise_trace!==old.precise_trace) palette = [];
   if (old.hoop !== settings.hoop) resetZoom();
   requestSlice(true);
 }
@@ -355,7 +358,7 @@ function load(message) {
   pendingExport=null; traceSignature=null;
   $('zoneSearch').value=''; $('zoneList').open=false;
   groupBy='source'; $('multiPick').checked=false; panMode=false; active($('pan'),false);
-  settings = {...clone(defaults), smoothing:65, marks:[], exclude:[], zones:[], pattern:'tatami', ...clone(message.settings)};
+  settings = {...clone(defaults), smoothing:65, marks:[], exclude:[], zones:[], area_threads:[], keep_background:[], black_outline:false, outline_areas:[], precise_trace:false, pattern:'tatami', ...clone(message.settings)};
   settings.width=clamp(settings.width || 1, 1, 200);
   syncZoneStyles(settings); savedState=JSON.stringify(settings);
   traced=[]; clearSelection();
@@ -368,6 +371,9 @@ function load(message) {
   requestSlice(true);
 }
 window.receive = message => {
+  if(message.type==='inspection' || (message.type==='error' && message.id>=inspectBase)){
+    receiveInspection(message);return;
+  }
   switch (message.type) {
     case 'init':
       chart = new Map(message.chart.map(t => [t.id,t]));
@@ -402,8 +408,9 @@ function showPanel(name) {
   const local=name==='zonePanel';
   $('zonePanel').hidden=!local;
   if (!local) clearSelection();
-  active($('editZone'),local);
-  active($('skipAreas'),!local);
+  quickSkip=false;
+  active($('editZone'),true);
+  active($('skipAreas'),false);
   scheduleDraw();
   all('[data-panel]').forEach(b => {
     const yes = b.dataset.panel === name;
@@ -435,6 +442,10 @@ function renderControls(force=false) {
     if (force || document.activeElement !== $(id)) $(id).value = id==='colors'?val:mm(val,2);
   }
   toggles.forEach(id => $(id).checked = s[id]);
+  $('blackOutline').checked=!!s.black_outline;
+  $('blackOutline').indeterminate=!!s.outline_areas.length;
+  $('borderNote').hidden=!(s.black_outline || s.outline_areas.length);
+  $('borderNote').textContent=(s.black_outline?'Whole design':threadCount(s.outline_areas.length,'selected area'))+' · Black sews last and may add a color change.';
   all('[data-hoop]').forEach(b => active(b, b.dataset.hoop === s.hoop));
   all('[data-mode]').forEach(b => active(b, b.dataset.mode === s.mode));
   active($('mirror'), s.mirror);
@@ -491,14 +502,30 @@ for (const id of numeric) {
   };
 }
 toggles.forEach(id => $(id).onchange = () => edit(s => s[id] = $(id).checked));
+$('blackOutline').onchange=()=>edit(s=>{s.black_outline=$('blackOutline').checked;s.outline_areas=[];},{immediate:true});
+$('outlineZone').onchange=()=>{
+  if(!stableTrace())return;
+  const selected=activeShapes(), on=$('outlineZone').checked;
+  edit(s=>{
+    const zones=new Map(s.outline_areas.map(pair=>[pair.join('/'),pair]));
+    for (const t of selected) {
+      if(on)zones.set(zoneKey(t),[t.source,t.region]);else zones.delete(zoneKey(t));
+    }
+    s.outline_areas=[...zones.values()];
+  },{immediate:true});
+  setView('stitches');
+};
 all('[data-hoop]').forEach(b => b.onclick = () => {
   if (settings.hoop !== b.dataset.hoop) {
     edit(s => { s.hoop = b.dataset.hoop; fit(s); });
   }
 });
 all('[data-mode]').forEach(b => b.onclick = () => edit(s => s.mode = b.dataset.mode));
-all('[data-panel]').forEach(b => b.onclick = () => showPanel(b.dataset.panel));
-all('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+all('[data-panel]').forEach(b => b.onclick = () => {
+  if(view==='trace') setView('stitches');
+  showPanel(b.dataset.panel);
+});
+all('[data-view]').forEach(b => b.onclick = () => b.dataset.view==='trace' ? openAreas() : setView(b.dataset.view));
 all('[data-adjust]').forEach(b => b.onclick = () => edit(s => s.colors = clamp(s.colors + Number(b.dataset.adjust), 1, 12)));
 $('mirror').onclick = () => edit(s => s.mirror = !s.mirror);
 $('rotate').onclick = () => edit(s => { s.rotation = (s.rotation+90) % 360; fit(s); });
@@ -506,6 +533,7 @@ $('center').onclick = () => edit(s => s.x = s.y = 0);
 $('maximize').onclick = () => edit(s => { s.x = s.y = 0; fit(s, true); });
 $('reset').onclick = () => edit(s => {
   delete s.multicolor;
+  s.black_outline=false;s.outline_areas=[];
   for (const k of ['mode','pattern','zones','smoothing','spacing','angle','length','colors','background','cleanup','underlay','order']) s[k] = clone(defaults[k]);
 });
 $('open').onclick = () => send('open');
@@ -520,7 +548,7 @@ $('slice').onclick = () => {
 };
 $('export').onclick = () => fileAction('export');
 $('swatches').onclick = () => showPanel('sequence');
-$('auto').onclick = () => { selectedSource=null; edit(s => { s.order=[]; delete s.multicolor; }); };
+$('auto').onclick = () => { selectedSource=null; edit(s => { s.order=[]; s.area_threads=[]; delete s.multicolor; }); };
 for (const [id,key] of Object.entries({open:'O',save:'S',undo:'Z',redo:'⇧Z',slice:'Enter',export:'E'})) {
   $(id).title = ($(id).title || $(id).textContent)+' ('+mod+key+')';
 }
@@ -546,7 +574,7 @@ for (const input of smoothSliders) {
     if (sliding) anchor=history[history.length-1];
   };
 }
-const geometryChanged=(a,b)=>['width','rotation','mirror','colors','background','cleanup'].some(k=>a[k]!==b[k]);
+const geometryChanged=(a,b)=>['width','rotation','mirror','colors','background','cleanup','precise_trace'].some(k=>a[k]!==b[k]);
 const hasFill=mode=>mode==='fill' || mode==='both';
 // Symbolic samples help distinguish motifs at a glance. Preview remains
 // the authoritative rendering of the actual stitch paths returned by Rust.
@@ -640,7 +668,7 @@ function updateDimensions() {
   $('dimensions').textContent='Artwork '+dimensions(size(settings))+' · Stitches '+(slicing?'…':extent?extent.size+' · Edge '+mm(extent.clearance)+' mm':'—');
 }
 const chosen=new Set();
-let groupBy='source', matchingAreas=[];
+let groupBy='source', matchingAreas=[], quickSkip=false, originalTrace=false;
 function regionGroup(t) { return groupBy==='source'?t.source:t.thread; }
 function groupMembers(n) { return traced.filter(t=>!t.excluded && regionGroup(t)===n); }
 for(const b of all('[data-group]')) b.onclick=()=>{
@@ -652,20 +680,35 @@ const activeShapes=()=>selectedShapes().filter(t=>!t.excluded);
 const bySource=n=>traced.filter(t=>t.source===n && !t.excluded);
 const swatch=id=>'<i style="background:'+css(id)+'"></i>';
 const fromColor=t=>palette[t.source] || t.thread;
-const sourceName=t=>thread(fromColor(t));
+const sourceName=t=>t.background?'Background':thread(fromColor(t));
+const sourceSwatch=t=>t.rgb?'<i style="background:rgb('+t.rgb.join(',')+')"></i>':swatch(fromColor(t));
 const isMulti=ev=>$('multiPick').checked || ev.ctrlKey || ev.metaKey;
 function clearSelection() { chosen.clear(); pageIndex=0; }
-function selectAreas(areas,add=false) {
+function selectAreas(areas,add=false,toggle=false) {
   if (!stableTrace()) { toast('Updating the trace · Try again when ready'); return; }
-  const remove=add && areas.every(t=>chosen.has(zoneKey(t)));
+  const remove=(add || (toggle && areas.length===chosen.size)) && areas.every(t=>chosen.has(zoneKey(t)));
   if (!add) chosen.clear();
   for (const t of areas) {
     if (remove) chosen.delete(zoneKey(t));
     else chosen.add(zoneKey(t));
   }
+  quickSkip=false;
   setView('trace');
   renderZone(); scheduleDraw();
+  showPicked();
 }
+function scrollSelection(){
+  const panel=$('zonePanel');
+  if (panel.hidden || $('zoneSelection').hidden) return;
+  panel.scrollTop+=$('zoneSelection').getBoundingClientRect().top-panel.getBoundingClientRect().top;
+}
+function showPicked(){
+  const n=chosen.size, multi=$('multiPick').checked;
+  $('chooseZone').textContent=multi&&n?'Edit '+fmt(n)+(n===1?' area':' areas'):'Trace';
+  if(!n){ if(!$('zoneList').open)$('zonePanel').scrollTop=0; return; }
+  if(!multi){scrollSelection();requestAnimationFrame(scrollSelection);}
+}
+$('multiPick').onchange=showPicked;
 function updateRecipes(action, targets=activeShapes()) {
   if (!targets.length || !stableTrace()) return;
   const before=new Map(settings.zones.map(z=>[zoneKey(z),z]));
@@ -688,17 +731,30 @@ function applyField(key,value,targets) {
     if(key==='pattern' && !hasFill(v.mode)) { v.mode='both'; keys.add('mode'); }
   },targets);
 }
-function setExcluded(areas,skip) {
+function setExcluded(areas,skip,only=false) {
   if (!stableTrace() || !areas.length) return;
-  const changed=new Set(areas.map(zoneKey));
+  const ids=new Set(areas.map(zoneKey));
+  const changes=(only?traced:areas).filter(t=>t.excluded!==(only?!ids.has(zoneKey(t)):skip));
+  if (!changes.length) return;
+  const changed=new Set(changes.map(zoneKey));
   edit(s=>{
     s.exclude=s.exclude.filter(([a,b])=>!changed.has(a+'/'+b));
-    if(skip) for(const t of areas) s.exclude.push([t.source,t.region]);
-  });
+    const restored=new Set(s.keep_background);
+    for (const t of changes) {
+      const hide=only?!ids.has(zoneKey(t)):skip;
+      if(t.background) {
+        if(hide) restored.delete(t.region); else restored.add(t.region);
+      } else if(hide) s.exclude.push([t.source,t.region]);
+    }
+    s.keep_background=[...restored];
+  },{immediate:true});
+  if (originalTrace) compareOriginal(false);
+  setView('trace');
 }
 function reflectExclusions() {
   const excluded=new Set(settings.exclude.map(([a,b])=>a+'/'+b));
-  for (const t of traced) t.excluded=excluded.has(zoneKey(t));
+  const kept=new Set(settings.keep_background);
+  for (const t of traced) t.excluded=excluded.has(zoneKey(t)) || (t.background && !kept.has(t.region));
 }
 function updateHTML(el,html) {
   if (el.dataset.renderKey===html) return;
@@ -709,21 +765,32 @@ function updateHTML(el,html) {
 }
 function renderGroups() {
   const groups=[];
-  const assigned=traced.some(t=>t.thread!==fromColor(t));
+  const kept=traced.filter(t=>!t.excluded), skipped=traced.length-kept.length;
+  const background=traced.filter(t=>t.background);
+  $('keptAreas').textContent=fmt(kept.length)+' kept';
+  $('skippedAreas').textContent=fmt(skipped)+' skipped';
+  $('keptAreas').disabled=!kept.length;
+  $('skippedAreas').disabled=!skipped;
+  $('edgeAreas').hidden=!background.length;
+  $('upgradeTrace').hidden=settings.precise_trace || source.demo;
+  const assigned=traced.some(t=>t.thread!==fromColor(t)) || new Set(palette).size<palette.length;
   if(!assigned) groupBy='source';
   $('groupChoice').hidden=!assigned;
   for (const b of all('[data-group]')) active(b,b.dataset.group===groupBy);
-  $('zoneInstruction').textContent=groupBy==='source'?'Click a shape or choose a color to select all its active areas.':'Choose an assigned spool to select all the areas stitched with it.';
+  $('zoneInstruction').textContent=quickSkip?'Tap an area to skip it. Tap again to keep it.':skipped?'Dashed areas are skipped. Select one to keep it.':groupBy==='source'?'Select a shape or a color. Select again to clear.':'Select a spool to edit all areas sewn with it.';
   const groupIds=groupBy==='source'?palette.map((id,i)=>i):[...new Set(traced.map(t=>t.thread))];
   for (const source of groupIds) {
     const areas=groupMembers(source);
     if (!areas.length) continue;
     const id=groupBy==='source'?palette[source]:source, n=areas.filter(t=>chosen.has(zoneKey(t))).length;
-    const name=thread(id), label='All '+name+' · '+areas.length+' active '+(areas.length===1?'area':'areas');
+    const original=groupBy==='source', t=areas[0];
+    const name=original?sourceName(t):thread(id);
+    const tag=original && !t.background && palette.indexOf(id)!==palette.lastIndexOf(id)?' · '+(source+1):'';
+    const label='All '+name+tag+' · '+areas.length+' active '+(areas.length===1?'area':'areas');
     groups.push('<button data-color="'+source+'" data-focus="g'+source+'" aria-label="'+e(label)+'" title="'+e(label)+
-      '" aria-pressed="'+(n===areas.length?'true':n?'mixed':'false')+'">'+swatch(id)+'<span>'+e(name.replace(/ [0-9]+$/,''))+'</span><b>'+areas.length+'</b></button>');
+      '" aria-pressed="'+(n===areas.length?'true':n?'mixed':'false')+'">'+(original?sourceSwatch(t):swatch(id))+'<span>'+e(name.replace(/ [0-9]+$/,'')+tag)+'</span><b>'+areas.length+'</b></button>');
   }
-  updateHTML($('zoneColors'),groups.join('')||'<p>No active areas. Restore a skipped area below.</p>');
+  updateHTML($('zoneColors'),groups.join('')||'<p>'+(skipped?'Select Skipped, then Keep to bring areas back.':'Check your thread layers or reduce cleanup in Setup.')+'</p>');
 }
 function renderList(styles) {
   $('regionCount').textContent='('+fmt(traced.length)+')';
@@ -732,10 +799,10 @@ function renderList(styles) {
   const matches=[];
   for(const t of traced) {
     const z=styles.get(zoneKey(t)), style=z||settings;
-    const label=sourceName(t)+' · #'+(t.region+1);
+    const label=(t.background?'Background':thread(t.thread))+' · #'+(t.region+1);
     const note=t.excluded?'Skipped':(hasFill(style.mode)?patternNames[style.pattern]:style.mode)+(z?' · Local':'');
     const desc=t.location+' · '+(t.bounds && !t.excluded ? extents([t]).size:t.traceSize)+' · '+note;
-    const text=(label+' '+desc).toLowerCase();
+    const text=(label+' '+desc+' '+sourceName(t)+' '+thread(t.thread)).toLowerCase();
     if(words.every(w=>text.includes(w))) matches.push({t,label,desc});
   }
   matchingAreas=matches.map(m=>m.t);
@@ -750,7 +817,7 @@ function renderList(styles) {
   const markup=subset.map(({t,label,desc})=>{
     const id=zoneKey(t);
     return '<div class="areaRow"><button data-pick="'+id+'" data-focus="p'+id+'" aria-pressed="'+chosen.has(id)+'">'+
-      swatch(fromColor(t))+'<span>'+e(label)+'<small>'+e(desc)+'</small></span></button>'+
+      swatch(t.thread)+'<span>'+e(label)+'<small>'+e(desc)+'</small></span></button>'+
       '<button class="text" data-skip="'+id+'" data-focus="s'+id+'" aria-label="'+(t.excluded?'Restore ':'Skip ')+e(label)+'">'+(t.excluded?'Restore':'Skip')+'</button></div>';
   }).join('');
   updateHTML($('areaRows'),markup);
@@ -764,12 +831,13 @@ function renderZone() {
   $('clearZones').disabled=!n;
   $('zoneSelection').hidden=!one;
   $('noShapes').disabled=!one;
-  $('allShapes').disabled=!traced.some(t=>!t.excluded);
+  $('allShapes').disabled=!traced.length;
+  $('simplify').disabled=slicing;
   $('zoneSelection').inert=$('zoneColors').inert=$('zoneList').inert=!stableTrace();
   renderGroups(); renderList(styles);
   if (!one) return;
   const singleSource=selected.every(t=>one.source===t.source);
-  const label=singleSource ? swatch(fromColor(one))+e(sourceName(one))+' · ' :
+  const label=singleSource ? sourceSwatch(one)+e(sourceName(one))+' · ' :
     selected.every(t=>t.thread===one.thread) ? swatch(one.thread)+e(thread(one.thread))+' · ' : '';
   $('zoneTitle').innerHTML=label+(selected.length===1?'#'+(one.region+1):fmt(selected.length)+' areas');
   const extent=extents(targets);
@@ -777,8 +845,23 @@ function renderZone() {
     (selected.length!==targets.length?' · '+(selected.length-targets.length)+' skipped':'');
   $('zoneReset').disabled=!targets.some(t=>styles.has(zoneKey(t)));
   $('zoneInputs').hidden=!targets.length;
-  $('restoreZone').hidden=targets.length===selected.length;
-  $('skipZone').hidden=!targets.length;
+  active($('restoreZone'),targets.length===selected.length);
+  active($('skipZone'),!targets.length);
+  $('onlyZone').disabled=targets.length===selected.length && !traced.some(t=>!t.excluded && !chosen.has(zoneKey(t)));
+  const uniform=selected.every(t=>t.thread===one.thread);
+  $('areaColor').innerHTML=(uniform?spool(one.thread):icon('spool'))+'<strong>'+(uniform?e(thread(one.thread)):'Mixed threads')+'</strong><span>Change color</span>'+icon('right');
+  $('areaColor').disabled=!!settings.multicolor;
+  const help=settings.multicolor?'Turn off Single thread in Setup to change individual colors.':
+    !targets.length?'Skipped areas keep their color. Choose Keep to stitch them.':
+    targets.length<selected.length?'Color applies to the whole selection. Patterns apply to kept areas.':'';
+  $('areaHelp').textContent=help; $('areaHelp').hidden=!help;
+  const border=new Set(settings.outline_areas.map(pair=>pair.join('/')));
+  const outlined=targets.filter(t=>border.has(zoneKey(t))).length;
+  $('outlineZone').disabled=settings.black_outline || !targets.length;
+  $('outlineZone').checked=settings.black_outline || (!!targets.length && outlined===targets.length);
+  $('outlineZone').indeterminate=!!outlined && outlined<targets.length;
+  $('outlineHelp').hidden=!settings.black_outline && !outlined;
+  $('outlineHelp').textContent=settings.black_outline?'Applies to the whole design. Turn it off in Setup to outline only selected areas.':'Black sews last around the outlined areas.';
   const group=bySource(one.source);
   $('sameColor').hidden=!singleSource || group.length<=targets.length;
   $('sameColor').textContent='Select color · '+group.length;
@@ -821,14 +904,117 @@ $('patternTiles').onclick=ev=>{
   if (btn) applyField('pattern',btn.dataset.motifChoice);
 };
 $('pattern').onchange=ev=>edit(s=>s.pattern=ev.target.value);
-$('editZone').onclick=$('zoneLink').onclick=$('zones').onclick=()=>{
+function openAreas(){
   if (!settings) return;
   showPanel('zonePanel'); setView('trace'); renderZone(); $('zonePanel').scrollTop=0;
+}
+$('editZone').onclick=$('reviewTrace').onclick=$('zoneLink').onclick=$('zones').onclick=openAreas;
+$('skipAreas').onclick=()=>{
+  quickSkip=!quickSkip;
+  clearSelection(); setView('trace'); renderZone(); $('zonePanel').scrollTop=0;
+  if(quickSkip)toast('Tap to skip or keep · Dashed areas will not sew');
 };
-$('skipAreas').onclick=()=>showPanel('setup');
+$('upgradeTrace').onclick=()=>edit(s=>s.precise_trace=true);
+// Inspections run on a disposable settings copy. Late replies cannot replace
+// the active stitch plan, dirty the project or enable a different candidate.
+const inspectBase=1_000_000_000;
+let inspectID=inspectBase, inspectionTimer;
+function previewAreas(canvas,shapes){
+  const c=canvas.getContext('2d');
+  const [w,h]=size(settings);
+  const scale=Math.min((canvas.width-30)/w,(canvas.height-30)/h);
+  c.resetTransform();c.clearRect(0,0,canvas.width,canvas.height);
+  c.translate(canvas.width/2-settings.x*scale,canvas.height/2-settings.y*scale);
+  c.scale(scale,scale);c.lineWidth=1.5/scale;c.strokeStyle='#1f3a4144';
+  for(const t of shapes){
+    if(t.excluded)continue;
+    const path=t.path || new Path2D();
+    if(!t.path)for(const ring of t.paths){
+      if(!ring.length)continue;
+      path.moveTo(...ring[0]);
+      for(let i=1;i<ring.length;i++)path.lineTo(...ring[i]);
+      path.closePath();
+    }
+    c.fillStyle=css(t.thread);c.fill(path,'evenodd');c.stroke(path);
+  }
+}
+function receiveInspection(m){
+  if(m.id!==inspectID || !$('dialog').open || !$('simpler'))return;
+  const n=m.shapes?.length||0;
+  const visible=m.shapes?.filter(t=>!t.excluded).length||0;
+  $('afterCount').textContent=m.shapes?threadCount(n,'area'):'Try again';
+  $('inspectNote').textContent=m.message || (!visible?'No areas would sew. Try less cleanup.':
+    n<traced.length?threadCount(traced.length-n,'fewer area')+' · '+fmt(visible)+' kept':
+    n===traced.length?'Same area count. Try stronger cleanup or fewer colors.':threadCount(visible,'kept area'));
+  $('applySimple').disabled=!visible || (Number($('reduceDetail').value)===settings.cleanup && Number($('reduceColors').value)===settings.colors);
+  previewAreas($('simpler'),m.shapes||[]);
+}
+$('dialog').addEventListener('close',()=>{clearTimeout(inspectionTimer);inspectID++;});
+$('simplify').onclick=()=>{
+  if(!settings || slicing || busy())return;
+  pause();
+  modal('Simplify trace',
+    '<div class="simplePair"><div>Current<canvas id="currentTrace" width="460" height="308"></canvas><b id="beforeCount"></b></div>'+
+    '<div>Preview<canvas id="simpler" width="460" height="308"></canvas><b id="afterCount"></b></div></div>'+
+    '<p role="status" id="inspectNote"></p>'+
+    '<label class="reduce">Detail cleanup<output id="reduceValue" for="reduceDetail"></output>'+
+    '<input type="range" id="reduceDetail" min="0" max="6" step="0.1"></label>'+
+    '<div id="intensity"><button data-clean="0.6">Fine</button><button data-clean="1.5">Balanced</button><button data-clean="3">Bold</button><button data-clean="5">Strong</button></div>'+
+    '<label class="reduce">Max colors<output id="colorLimit" for="reduceColors"></output>'+
+    '<input type="range" id="reduceColors" min="1" max="12" step="1"></label>'+
+    '<p id="simplifyHint"></p><p id="simplifyReset" hidden></p>'+
+    '<div class="simpleActions"><button id="leaveSimple" class="button outline">Cancel</button><button class="button primary" id="applySimple" disabled>Apply trace</button></div>'+
+    '<div class="selectTiny"><b>Keep your trace</b><p>Select small areas in the current design to review, skip or recolor them together.</p><button class="outline" id="pickSmall"></button></div>');
+  $('reduceDetail').value=Math.min(6,Math.max(1.5,settings.cleanup+0.5));
+  $('reduceColors').value=settings.colors;
+  $('beforeCount').textContent=traced.length?threadCount(traced.length,'area'):'No trace';
+  previewAreas($('currentTrace'),traced);
+  let tiny=[];
+  function inspect(){
+    const id=++inspectID;
+    clearTimeout(inspectionTimer);
+    const cleanup=Number($('reduceDetail').value), colors=Number($('reduceColors').value);
+    $('reduceValue').textContent=mm(cleanup)+' mm';
+    $('colorLimit').textContent=colors;
+    for (const b of all('[data-clean]')) active(b,Number(b.dataset.clean)===cleanup);
+    $('simplifyHint').textContent='Merge details smaller than '+mm(cleanup*cleanup,2)+' mm² into their surroundings. Fewer colors can join similar patches.';
+    tiny=traced.filter(t=>!t.excluded && !t.background && t.area<cleanup*cleanup);
+    $('pickSmall').disabled=!tiny.length;
+    $('pickSmall').textContent=tiny.length?'Select '+threadCount(tiny.length,'small area'):'No small areas at this setting';
+    $('applySimple').disabled=true;
+    const candidate=clone(settings);
+    const summary=resetSummary(candidate,colors!==candidate.colors);
+    $('simplifyReset').hidden=!summary;
+    $('simplifyReset').textContent='Retracing resets '+summary+'. You can undo this.';
+    if(colors!==candidate.colors){candidate.order=[];delete candidate.multicolor;}
+    if(cleanup!==candidate.cleanup || colors!==candidate.colors){
+      candidate.area_threads=[];candidate.keep_background=[];candidate.zones=[];candidate.exclude=[];candidate.outline_areas=[];
+      candidate.marks=[];candidate.cleanup=cleanup;candidate.colors=colors;
+    }
+    $('afterCount').textContent='Tracing…';$('inspectNote').textContent='Checking shapes…';
+    inspectionTimer=setTimeout(()=>send('inspect',{id,settings:candidate}),130);
+  }
+  $('reduceDetail').oninput=$('reduceColors').oninput=inspect;
+  for(const b of all('[data-clean]'))b.onclick=()=>{$('reduceDetail').value=b.dataset.clean;inspect();};
+  $('pickSmall').onclick=()=>{
+    $('dialog').close();$('multiPick').checked=false;selectAreas(tiny);
+  };
+  $('leaveSimple').onclick=()=>$('dialog').close();
+  $('applySimple').onclick=()=>{
+    const cleanup=Number($('reduceDetail').value), colors=Number($('reduceColors').value);
+    $('dialog').close(); compareOriginal(false);
+    edit(s=>{s.cleanup=cleanup;s.colors=colors;},{confirmed:true,immediate:true});
+  };
+  inspect();
+};
+$('edgeAreas').onclick=()=>selectAreas(traced.filter(t=>t.background));
+$('keptAreas').onclick=()=>selectAreas(traced.filter(t=>!t.excluded));
+$('skippedAreas').onclick=()=>selectAreas(traced.filter(t=>t.excluded));
+$('pickAgain').onclick=()=>{$('zonePanel').scrollTop=0;setView('trace');};
+$('clearPick').onclick=()=>{selectAreas([]);$('zonePanel').scrollTop=0;};
 $('doneZones').onclick=()=>{showPanel('setup');setView('stitches');};
 $('previewZone').onclick=()=>setView('stitches');
-$('chooseZone').onclick=()=>setView('trace');
+$('chooseZone').onclick=()=>{setView('trace');scrollSelection();};
 $('zoneGuide').onclick=()=>$('guide').click();
 $('applyLayer').onclick=()=>{
   const shape=activeShapes()[0];
@@ -840,12 +1026,13 @@ $('zoneReset').onclick=()=>updateRecipes((v,keys)=>keys.clear());
 $('clearZones').onclick=()=>edit(s=>s.zones=[]);
 $('restoreZone').onclick=()=>setExcluded(selectedShapes(),false);
 $('skipZone').onclick=()=>setExcluded(activeShapes(),true);
-$('allShapes').onclick=()=>selectAreas(traced.filter(t=>!t.excluded));
+$('onlyZone').onclick=()=>setExcluded(selectedShapes(),false,true);
+$('allShapes').onclick=()=>selectAreas(traced);
 $('noShapes').onclick=()=>selectAreas([]);
 $('sameColor').onclick=()=>selectAreas(bySource(selectedShapes()[0].source));
 $('zoneColors').onclick=ev=>{
   const button=ev.target.closest('[data-color]');
-  if (button) selectAreas(groupMembers(Number(button.dataset.color)),isMulti(ev));
+  if (button) selectAreas(groupMembers(Number(button.dataset.color)),isMulti(ev),true);
 };
 $('zoneList').ontoggle=()=>{ if (settings) renderZone(); };
 $('zoneSearch').oninput=()=>{pageIndex=0; renderZone();};
@@ -880,7 +1067,7 @@ $('areaRows').onclick=ev=>{
   const t=traced.find(t=>zoneKey(t)===(b.dataset.pick||b.dataset.skip));
   if(!t) return;
   if (b.dataset.skip) setExcluded([t],!t.excluded);
-  else selectAreas([t],isMulti(ev));
+  else selectAreas([t],isMulti(ev),true);
 };
 $('areaRows').onkeydown=ev=>{
   const b=ev.target.closest('button');
@@ -945,7 +1132,7 @@ function layerRanges(rows) {
   if (!plan && !(traced.length && traced.every(t => t.excluded))) return null;
   const counts = new Map();
   for (const shape of traced) {
-    if (shape.sewn) counts.set(shape.source, (counts.get(shape.source) || 0) + shape.sewn);
+    if (shape.sewn) counts.set(shape.layer, (counts.get(shape.layer) || 0) + shape.sewn);
   }
   let end = 0;
   const ranges = rows.map(r => {
@@ -953,7 +1140,7 @@ function layerRanges(rows) {
     if (r.enabled) end += counts.get(r.source) || 0;
     return {start, end, source:r.source};
   });
-  return end === total ? ranges : null;
+  return end + (counts.get(null)||0) === total || settings.black_outline || settings.outline_areas.length ? ranges : null;
 }
 
 function restoreLayerFocus(focus) {
@@ -969,19 +1156,32 @@ function restoreLayerFocus(focus) {
 function renderLayers() {
   const rows = layers();
   const enabled = rows.filter(r => r.enabled);
-  const single=isSingle(rows);
+  const single=!!settings.multicolor || (!settings.area_threads.length && isSingle(rows));
+  const locked=rows.length===1 && !settings.area_threads.length && !settings.multicolor;
   $('monoNote').hidden=!settings.multicolor;
-  $('single').checked=single || rows.length===1;
-  $('single').disabled=rows.length<=1;
-  $('singleChoice').hidden=!(single || rows.length===1);
+  $('single').checked=single || locked;
+  $('single').disabled=locked || !enabled.length;
+  $('singleChoice').hidden=!(single || locked);
   if (rows.length) $('singleChoice').innerHTML=spool(rows[0].thread)+e(thread(rows[0].thread))+icon('right');
-  $('includeAll').disabled=!settings.exclude.length;
-  $('includeAll').textContent=settings.exclude.length ? 'Reset ('+settings.exclude.length+')' : 'Reset';
+  $('includeAll').disabled=!traced.some(t=>t.excluded) || !stableTrace();
+  $('includeAll').textContent='Keep all';
   $('svg').disabled=slicing || !traced.some(shape=>!shape.excluded);
-  $('auto').disabled = !settings.order.length;
+  $('auto').disabled = !settings.order.length && !settings.area_threads.length;
   const ranges = layerRanges(rows);
   const spools = [...new Set(!slicing && plan ? sections.map(s => s.id) : enabled.map(r => r.thread))];
   const changes = sections.filter((s,i) => i && s.id!==sections[i-1].id).length;
+  $('sewnColors').hidden=(!settings.area_threads.length || !!settings.multicolor) && !settings.black_outline && !settings.outline_areas.length;
+  if(!$('sewnColors').hidden){
+    const sequence=sections.map(s=>'<li>'+swatch(s.id)+e(thread(s.id))+'</li>').join('');
+    $('sewnColors').innerHTML='<b>Actual sewing order</b><ol>'+sequence+'</ol><p>Area colors stay fixed when a source layer changes. New spools sew last.</p><button id="reviewColors" class="text">Review area colors</button>';
+    $('reviewColors').hidden=!settings.area_threads.length || !!settings.multicolor;
+    $('sewnColors').querySelector('p').textContent=($('reviewColors').hidden?'':'Area colors stay fixed when a source layer changes. New spools sew last. ')+(settings.black_outline || settings.outline_areas.length?'Black outline sews last.':'');
+    $('reviewColors').onclick=()=>{
+      const edited=new Set(settings.area_threads.map(zoneKey));
+      openAreas(); $('multiPick').checked=false;
+      selectAreas(traced.filter(t=>edited.has(zoneKey(t))));
+    };
+  }
   const layerLabel = threadCount(rows.length,'layer');
   $('layerCount').textContent = layerLabel;
   $('layerCount').title = enabled.length+' of '+rows.length+' enabled';
@@ -999,7 +1199,7 @@ function renderLayers() {
     const pinned = same && range && settings.marks.includes(range.start);
     const expanded = r.enabled && selectedSource === r.source;
     const count = !r.enabled || empty ? 0 : r.stops + (same && r.pause ? 1 : 0);
-    const name = 'Layer '+(r.source+1);
+    const name = traced.some(t=>t.source===r.source && t.background)?'Background':'Layer '+(r.source+1);
     const suffix = !r.enabled ? 'Skipped' : slicing ? '' : empty ? 'Empty' :
       range && same ? (pinned ? 'Pinned' : r.pause ? 'Pause' : 'Joins '+(previous.source+1)) : '';
     const label = name+(suffix ? ' · '+suffix : '');
@@ -1035,16 +1235,35 @@ function changeRows(fn, preservePins=false) {
   edit(s => {
     s.order = clone(layers());
     fn(s.order);
-    if (s.multicolor && !isSingle(s.order)) delete s.multicolor;
+    if (s.multicolor && s.order.length>1 && !isSingle(s.order)) delete s.multicolor;
   },{keepMarks:preservePins && !!settings.multicolor,threadEdit:true});
 }
 function moveLayer(i, j) {
   if (i !== j && j >= 0 && j < layers().length)
     changeRows(rows => rows.splice(j, 0, rows.splice(i, 1)[0]));
 }
-function chooseColor(i, changeAll=false) {
-  const current = layers()[i].thread;
-  modal('Janome thread chart', '<input type="search" id="search" autocomplete="off" placeholder="Search by name or number" aria-label="Search thread chart"><div id="chart"></div>');
+function assignAreas(areas,id) {
+  if (!areas.length || !stableTrace() || settings.multicolor) return;
+  const original=new Map(layers().map(r=>[r.source,r.thread]));
+  edit(s=>{
+    const assignments=new Map(s.area_threads.map(a=>[zoneKey(a),a]));
+    for (const {source,region} of areas) {
+      const key=zoneKey({source,region});
+      if(id===null || original.get(source)===id) assignments.delete(key);
+      else assignments.set(key,{source,region,thread:id});
+    }
+    s.area_threads=[...assignments.values()];
+  },{immediate:true});
+  compareOriginal(false);setView('trace');
+}
+$('areaColor').onclick=()=>chooseColor(null,false,selectedShapes());
+function chooseColor(i, changeAll=false,areas=null) {
+  if (areas && (!areas.length || !stableTrace() || settings.multicolor))return;
+  const current = areas ? (areas.every(t=>t.thread===areas[0].thread)?areas[0].thread:null) : layers()[i].thread;
+  const available=[...new Set(traced.filter(t=>!t.excluded).map(t=>t.thread))];
+  const local=areas?'<div class="colorContext"><div class="heading"><b>In this design</b><button class="text" id="followColor">Use layer color</button></div><div class="recentColors">'+
+    available.map(id=>'<button data-palette="'+id+'" aria-pressed="'+(current===id)+'" aria-label="'+e(thread(id))+'" title="'+e(thread(id))+'">'+spool(id)+'</button>').join('')+'</div></div>':'';
+  modal(areas?'Thread for '+threadCount(areas.length,'area'):'Janome thread chart',local+'<input type="search" id="search" autocomplete="off" placeholder="Search by name or number" aria-label="Search thread chart"><div id="chart"></div>');
   const render = () => {
     const q = $('search').value.trim().toLowerCase();
     $('chart').innerHTML = [...chart.values()].filter(t => t.name.toLowerCase().includes(q)).map(t =>
@@ -1054,11 +1273,15 @@ function chooseColor(i, changeAll=false) {
   };
   render();
   $('search').oninput = render;
-  $('search').focus();
+  if(areas){
+    $('followColor').onclick=()=>{$('dialog').close();assignAreas(areas,null);};
+    for(const b of all('[data-palette]'))b.onclick=()=>{$('dialog').close();assignAreas(areas,Number(b.dataset.palette));};
+  } else $('search').focus();
   $('chart').onclick = ev => {
     const b = ev.target.closest('[data-thread]');
     if (!b) return;
     $('dialog').close();
+    if(areas){assignAreas(areas,Number(b.dataset.thread));return;}
     const rethread=rows => {
       if (changeAll || settings.multicolor) rows.forEach(row=>row.thread=Number(b.dataset.thread));
       else rows[i].thread=Number(b.dataset.thread);
@@ -1441,7 +1664,12 @@ function buildTrace(shapes) {
     const ix=clamp(Math.floor(((x0+x1)/2-settings.x)/w*3+1.5),0,2);
     const iy=clamp(Math.floor(((y0+y1)/2-settings.y)/h*3+1.5),0,2);
     const location=['Top','Middle','Bottom'][iy]+' '+['left','center','right'][ix];
-    return {path,thread:shape.thread,source:shape.source,region:shape.region,excluded:shape.excluded,
+    let twiceArea=0;
+    for(const ring of shape.paths) for(let j=0,k=ring.length-1;j<ring.length;k=j++){
+      twiceArea+=ring[k][0]*ring[j][1]-ring[j][0]*ring[k][1];
+    }
+    return {path,area:Math.abs(twiceArea)/2,thread:shape.thread,source:shape.source,region:shape.region,excluded:shape.excluded,
+      background:!!shape.background,rgb:shape.rgb,layer:shape.layer===undefined?shape.source:shape.layer,
       bounds:shape.bounds,sewn:shape.sewn||0,location,traceSize:dimensions([x1-x0,y1-y0])};
   });
 }
@@ -1455,10 +1683,15 @@ function shapeAt(x,y) {
   ctx.restore();
   return hit;
 }
+function compareOriginal(on) {
+  originalTrace=on;
+  active($('originalTrace'),on); scheduleDraw();
+}
+$('originalTrace').onclick=()=>compareOriginal(!originalTrace);
 function drawTrace(scale) {
   // A single clip lets the exact stitch paths remain visible inside the
   // selected trace while other areas stay easy to target.
-  const mask=chosen.size && plan && !slicing && typeof Path2D.prototype.addPath==='function'?new Path2D():null;
+  const mask=!originalTrace && chosen.size && plan && !slicing && typeof Path2D.prototype.addPath==='function'?new Path2D():null;
   const styled=new Set(settings.zones.map(zoneKey));
   for (const shape of traced) {
     const color=css(shape.thread);
@@ -1466,9 +1699,13 @@ function drawTrace(scale) {
     ctx.fillStyle=color;
     if (mask && chosen.has(zoneKey(shape)) && !shape.excluded) mask.addPath(shape.path);
     ctx.globalAlpha=shape.excluded ? .12 : chosen.size && !chosen.has(zoneKey(shape)) ? .4 : mask ? .1 : 1;
-    ctx.fill(shape.path,'evenodd');
+    if (!originalTrace) ctx.fill(shape.path,'evenodd');
+    if (!originalTrace && !shape.excluded && settings.precise_trace) {
+      ctx.globalAlpha=.44;ctx.lineWidth=.8/scale;ctx.strokeStyle='#273d43';
+      ctx.stroke(shape.path);
+    }
     const custom=styled.has(zoneKey(shape)), selected=chosen.has(zoneKey(shape));
-    if (custom && !shape.excluded) {
+    if (!originalTrace && custom && !shape.excluded) {
       ctx.globalAlpha=1;
       ctx.lineWidth=2/scale;
       ctx.strokeStyle='#e7a127';
@@ -1551,7 +1788,7 @@ function draw() {
   const s=drag?.preview || settings;
   const [dw,dh]=size(s);
   ctx.scale(scale,scale);
-  if (view==='artwork' || (!plan && !(view==='trace' && traced.length)) || drag?.preview) {
+  if (view==='artwork' || (view==='trace' && originalTrace) || (!plan && !(view==='trace' && traced.length)) || drag?.preview) {
     if (image?.naturalWidth) {
       ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(s.rotation*Math.PI/180);
       if (s.mirror) ctx.scale(-1,1);
@@ -1559,6 +1796,7 @@ function draw() {
       ctx.drawImage(image,-s.width/2,-h/2,s.width,h);
       ctx.restore();
     }
+    if(view==='trace' && originalTrace)drawTrace(scale);
   } else {
     ctx.save();
     if (slicing) ctx.globalAlpha=.48;
@@ -1577,6 +1815,9 @@ function draw() {
   ruler(m);
 }
 function setView(which) {
+  if(which!=='trace') {quickSkip=false;compareOriginal(false);}
+  active($('editZone'),!quickSkip);
+  active($('skipAreas'),quickSkip);
   if (which!=='stitches') pause();
   if (view!==which) { panMode=false; active($('pan'),false); }
   view=which;
@@ -1691,12 +1932,13 @@ canvas.onpointerup = ev => {
   if (d.type==='trace' && d.shape && Math.hypot(point.x-d.point.x,point.y-d.point.y)<=5) {
     const t=hit(point).shape;
     if (t && zoneKey(t)===zoneKey(d.shape)) {
-      if (!$('zonePanel').hidden) {
-        selectAreas([t],isMulti(ev));
-        $('zonePanel').scrollTop=0;
+      if (!quickSkip) {
+        if ($('zonePanel').hidden) openAreas();
+        selectAreas([t],isMulti(ev),true);
       } else setExcluded([t],!t.excluded);
     }
   }
+  if(d.type==='pan' && !panMode && !d.shape && view==='trace' && chosen.size && Math.hypot(point.x-d.point.x,point.y-d.point.y)<=4)selectAreas([]);
   renderControls(true); updateStats();
   canvas.style.cursor='grab'; scheduleDraw();
 };
@@ -1749,7 +1991,7 @@ $('single').onchange = () => {
   restore();
 };
 $('singleChoice').onclick=() => chooseColor(0,true);
-$('includeAll').onclick=() => edit(s => s.exclude=[]);
+$('includeAll').onclick=() => setExcluded(traced,false);
 $('svg').onclick=() => fileAction('svg');
 $('guide').onclick=() => {
   if (typeof window.showMachineGuide==='function') window.showMachineGuide();
@@ -1758,7 +2000,7 @@ $('guide').onclick=() => {
 $('help').onclick=() => {
   modal('LaGnome guide',
     '<img class="guideGnome" alt="" src="'+e($('mascot').src)+'"><h3>Prepare your image</h3><p>Open an image or drag it here. Choose a hoop and drag the design or a corner to move or scale it. Hold Shift while dragging to pan. Scroll to zoom and press 0 to fit.</p>'+
-    '<h3>Trace areas</h3><p>Trace shows the vector regions used for stitching. Adjust Trace smoothing in Setup to soften stepped edges. Use Skip areas to remove or restore regions. Open Zones and choose a color for all its active areas, or click a shape. Select multiple combines colors and shapes. Press 4 to find individual areas. Use arrows to move, Enter to select and Space to skip or restore. Preview stitches shows the result. Changing size, orientation, color count, background or cleanup retraces the artwork and resets area choices.</p>'+
+    '<h3>Trace areas</h3><p>Trace shows the vector regions used for stitching. Adjust Trace smoothing in Setup to soften stepped edges. Select a shape to keep, skip or recolor it. Quick skip toggles sewing with one click. Use Simplify trace for specks and Black outline for a final black edge. Open Zones and choose a color for all its active areas, or click a shape. Select multiple combines colors and shapes. Press 4 to find individual areas. Use arrows to move, Enter to select and Space to skip or restore. Preview stitches shows the result. Changing size, orientation, color count, background or cleanup retraces the artwork and resets area choices.</p>'+
     '<h3>Try eight fills</h3><p>Choose a profile and a pattern in either order. For example, Bold logo keeps 0.40 mm spacing when you pick Wave. A local pattern keeps following profile density. Lock all settings to freeze a recipe. Choose Fill or Fill + outline to enable patterns. Try Scallop for arches, Honeycomb for open cells, Diamond for crossed lines or Ripple for rings. Open Pattern sampler below to compare all eight in Preview.</p>'+
     '<h3>Choose thread</h3><p>Color changes automatically add stops. Single thread preserves regions and remaps them to one spool. For a solid silhouette, set Max colors to 1. Editing colors or background resets thread assignments.</p>'+
     '<h3>Slice and preview</h3><p>Edits update the plan automatically. Slice rebuilds it. Press Space to simulate, enter a stitch number or use the arrows to step through stitches and P to pin a pause. Switch jump lines with J or the grid with G. The playback speed is for inspection only.</p>'+
@@ -1803,7 +2045,8 @@ document.addEventListener('keydown',ev => {
   const fn={
     ' ':play, f1:()=>$('guide').click(), p:()=>$('mark').click(), g:()=>$('grid').click(), j:()=>$('jumps').click(),
     '0':resetZoom,'-':()=>changeZoom(.8),'+':()=>changeZoom(1.25),'=':()=>changeZoom(1.25),
-    '1':()=>setView('artwork'),'2':()=>setView('stitches'),'3':()=>setView('trace'),
+    '1':()=>setView('artwork'),'2':()=>setView('stitches'),'3':openAreas,
+    escape:()=>{if(!$('zonePanel').hidden)$('clearPick').click();},
     r:()=>$('rotate').click(),m:()=>$('mirror').click(), '?':()=>$('help').click(),
     arrowleft:()=>seek(position-(ev.shiftKey?100:1)),arrowright:()=>seek(position+(ev.shiftKey?100:1))
   }[key];

@@ -8,6 +8,8 @@ pub(super) struct Region {
     pub cells: Vec<usize>,
     pub center: Point,
     pub excluded: bool,
+    pub outlined: bool,
+    pub replace_border: bool,
     pub zone: Option<usize>,
     pub preview_index: Option<usize>,
     pub traced: Option<Vec<Vec<Point>>>,
@@ -79,6 +81,8 @@ impl Raster {
     /// Remove small islands, replacing them with their predominant neighbor.
     /// A small hole inside a filled region is therefore closed as well.
     pub fn clean(&mut self, cutoff: f64) {
+        // 12 foreground colors and one independently recoverable edge background.
+        const TRANSPARENT: usize = 13;
         let area = cutoff.powi(2) / (self.dx * self.dy);
         if area <= 1. {
             return;
@@ -88,15 +92,15 @@ impl Raster {
             for y in 1..self.h - 1 {
                 for x in 1..self.w - 1 {
                     let i = y * self.w + x;
-                    let mut votes = [0u8; 13];
+                    let mut votes = [0u8; TRANSPARENT + 1];
                     for j in [i - self.w, i, i + self.w] {
                         for &v in &before[j - 1..=j + 1] {
-                            votes[v.min(12) as usize] += 1;
+                            votes[v.min(TRANSPARENT as u8) as usize] += 1;
                         }
                     }
                     // Strong majority only, to preserve thin lines.
                     if let Some(v) = votes.iter().position(|&n| n >= 7) {
-                        self.labels[i] = if v == 12 { EMPTY } else { v as u8 };
+                        self.labels[i] = if v == TRANSPARENT { EMPTY } else { v as u8 };
                     }
                 }
             }
@@ -138,19 +142,23 @@ impl Raster {
                 continue;
             }
             self.component(i, &mut visited, &mut cells);
-            let mut votes = [0usize; 13];
+            let mut votes = [0usize; TRANSPARENT + 1];
             for &j in &cells {
                 let mut n = 0;
                 for k in neighbors(j, self.w, self.h) {
                     if !remove[k] {
-                        votes[self.labels[k].min(12) as usize] += 1;
+                        votes[self.labels[k].min(TRANSPARENT as u8) as usize] += 1;
                     }
                     n += 1;
                 }
-                votes[12] += 4 - n;
+                votes[TRANSPARENT] += 4 - n;
             }
             let winner = votes.iter().enumerate().max_by_key(|&(_, v)| v).unwrap().0;
-            let replacement = if winner == 12 { EMPTY } else { winner as u8 };
+            let replacement = if winner == TRANSPARENT {
+                EMPTY
+            } else {
+                winner as u8
+            };
             for &j in &cells {
                 self.labels[j] = replacement;
             }
@@ -182,6 +190,8 @@ impl Raster {
                 cells,
                 center,
                 excluded: false,
+                outlined: false,
+                replace_border: false,
                 zone: None,
                 preview_index: None,
                 traced: None,
@@ -213,7 +223,45 @@ impl Raster {
         true
     }
 
+    /// Trace one joined silhouette after cleanup. Keep the original label grid
+    /// unchanged for the fill and travel calculations on the source regions.
+    pub fn outline_union(
+        &mut self,
+        regions: &mut [Vec<Region>],
+    ) -> Result<Vec<Vec<Point>>, String> {
+        let mut mask = vec![EMPTY; self.labels.len()];
+        for region in regions.iter().flatten().filter(|r| r.outlined) {
+            for &i in &region.cells {
+                mask[i] = 0;
+            }
+        }
+        // A whole island can hand its normal running border to the final pass.
+        // Leave borders shared by neighboring colors intact to retain detail.
+        for region in regions.iter_mut().flatten().filter(|r| r.outlined) {
+            region.replace_border = !region.cells.iter().any(|&i| {
+                neighbors(i, self.w, self.h)
+                    .any(|j| mask[j] == 0 && self.labels[i] != self.labels[j])
+            });
+        }
+        std::mem::swap(&mut self.labels, &mut mask);
+        let cells = regions
+            .iter()
+            .flatten()
+            .filter(|r| r.outlined)
+            .flat_map(|r| &r.cells);
+        let result = self.boundaries(cells);
+        std::mem::swap(&mut self.labels, &mut mask);
+        result
+    }
+
     pub fn contours(&mut self, region: &Region) -> Result<Vec<Vec<Point>>, String> {
+        self.boundaries(&region.cells)
+    }
+
+    fn boundaries<'a>(
+        &mut self,
+        cells: impl IntoIterator<Item = &'a usize>,
+    ) -> Result<Vec<Vec<Point>>, String> {
         let stride = self.w + 1;
         let mut starts = Vec::new();
         // Direct each exposed edge clockwise around its cell. At a diagonal
@@ -222,7 +270,7 @@ impl Raster {
             self.edges[v] |= 1 << d;
             starts.push(v);
         };
-        for &i in &region.cells {
+        for &i in cells {
             let x = i % self.w;
             let y = i / self.w;
             let v = y * stride + x;

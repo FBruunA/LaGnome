@@ -21,6 +21,7 @@ pub enum Request {
     Mascot,
     Sampler,
     Slice { id: u64, settings: Settings },
+    Inspect { id: u64, settings: Settings },
     Dirty { value: bool },
     Save { settings: Settings },
     Export { settings: Settings },
@@ -57,21 +58,36 @@ pub fn startup_error(path: &Path, reason: &str) -> String {
     .to_string()
 }
 
+/// Preview a cleanup candidate without making stitches or changing the
+/// current design. Even a candidate without any sewing areas can be reviewed.
+pub fn inspect(doc: &Document, id: u64, s: &Settings) -> String {
+    match digitize::trace_with_palette(&doc.image, s) {
+        Ok((shapes, palette)) => {
+            json!({"type":"inspection","id":id,"shapes":shapes,"palette":palette}).to_string()
+        }
+        Err(message) => json!({"type":"error","id":id,"message":message}).to_string(),
+    }
+}
+
 pub fn preview(doc: &Document, id: u64, s: &Settings) -> String {
-    let output = studio::preview(&doc.image, s);
-    let fallback = if output.is_err() && !s.exclude.is_empty() && studio::check_settings(s).is_ok()
-    {
-        digitize::trace(&doc.image, s).ok()
-    } else {
-        None
-    };
-    match output {
+    match studio::preview(&doc.image, s) {
         Ok((plan, palette, shapes)) => {
             let invalid = jef::validate(&plan, s.hoop).err();
             json!({"type":"plan","id":id,"plan":plan,"palette":palette,"invalid":invalid,"shapes":shapes}).to_string()
         }
         Err(message) => {
-            json!({"type":"error","id":id,"message":message,"shapes":fallback}).to_string()
+            // A fully skipped design still needs its palette and traced
+            // shapes on first open, so the user can restore any region.
+            let (shapes, palette) = if !s.exclude.is_empty()
+                || !s.order.is_empty()
+                || (s.precise_trace && s.background)
+            {
+                digitize::trace_with_palette(&doc.image, s).ok().unzip()
+            } else {
+                (None, None)
+            };
+            json!({"type":"error","id":id,"message":message,"shapes":shapes,"palette":palette})
+                .to_string()
         }
     }
 }
@@ -93,8 +109,8 @@ pub fn write(doc: &Document, req: &Request, path: &Path) -> Result<String, Strin
         }
         Request::Svg { settings } => {
             studio::check_settings(settings)?;
-            let shapes = digitize::trace(&doc.image, settings)?;
-            document::save(path, svg(&shapes)?.as_bytes())?;
+            let (shapes, outline) = digitize::trace_for_svg(&doc.image, settings)?;
+            document::save(path, svg_artwork(&shapes, &outline)?.as_bytes())?;
             (format!("Saved vector artwork · {name}"), false)
         }
         _ => return Err("Unknown export type.".into()),
@@ -111,6 +127,10 @@ pub fn write(doc: &Document, req: &Request, path: &Path) -> Result<String, Strin
 /// Millimeter geometry with separate islands, including interior rings. Reusable in
 /// vector editors. The cropped viewBox has no travel lines or stitches.
 pub fn svg(shapes: &[Shape]) -> Result<String, String> {
+    svg_artwork(shapes, &[])
+}
+
+pub(crate) fn svg_artwork(shapes: &[Shape], outline: &[Vec<[f64; 2]>]) -> Result<String, String> {
     let mut min = [f64::INFINITY; 2];
     let mut max = [f64::NEG_INFINITY; 2];
     let chart = jef::chart();
@@ -142,6 +162,20 @@ pub fn svg(shapes: &[Shape]) -> Result<String, String> {
                     p[1]
                 )
                 .unwrap();
+            }
+            body.push('Z');
+        }
+        body.push_str("\"/>\n");
+    }
+    if !outline.is_empty() {
+        body.push_str(r##"  <path id="black-outline" fill="none" stroke="#000000" stroke-width="0.3" stroke-linejoin="round" d=""##);
+        for ring in outline {
+            for (i, &[x, y]) in ring.iter().enumerate() {
+                min[0] = min[0].min(x - 0.15);
+                min[1] = min[1].min(y - 0.15);
+                max[0] = max[0].max(x + 0.15);
+                max[1] = max[1].max(y + 0.15);
+                write!(&mut body, "{}{x:.3} {y:.3}", if i == 0 { 'M' } else { 'L' }).unwrap();
             }
             body.push('Z');
         }

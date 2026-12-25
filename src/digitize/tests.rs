@@ -485,6 +485,8 @@ fn all_three_by_three_masks_trace_their_opaque_cells() {
                 .map(|k| if bits & (1 << k) != 0 { 0 } else { EMPTY })
                 .collect(),
             palette: vec![1],
+            background_source: None,
+            colors_rgb: vec![[0, 0, 0]],
         };
         let mut raster = Raster::new(&indexed, &base(), 2.7, 2.7);
         let mut paths = Vec::new();

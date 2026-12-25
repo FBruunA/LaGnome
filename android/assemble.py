@@ -21,8 +21,6 @@ js=sub(js, 'const base = Math.max(.25, Math.min((w-138)/hw, (h-169)/hh));', 'con
 js=sub(js,'function showPanel(name) {','function showPanel(name) {\n  phonePanel(name);')
 js=sub(js,'function updateStats() {','function updateStats() {\n  phoneStats();')
 js=sub(js,"  if (panMode) return {type:'pan'};","  if (panMode || view==='stitches') return {type:'pan'};")
-js=sub(js,'  renderZone(); scheduleDraw();\n}', '  renderZone(); showPicked(); scheduleDraw();\n}')
-js=js.replace('Click a shape or choose a color to select all its active areas.', 'Tap a shape, or a color to select all its areas.')
 book=(ui/'guide.html').read_text().split('<!-- guide-start -->')[1].split('<!-- guide-end -->')[0]
 # Keep the hardware advice shared. Match the first steps and file actions to the phone.
 for original,phone in [

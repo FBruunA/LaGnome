@@ -117,6 +117,10 @@ impl Session {
             Request::Sampler => self.open(Document::sampler()?),
             Request::Mascot => self.open(Document::mascot()?),
             Request::Open => self.open(Document::open(path)?),
+            Request::Inspect { id, settings } => {
+                let doc = self.current.as_ref().ok_or("Open a design first.")?;
+                Ok(bridge::inspect(doc, id, &settings))
+            }
             Request::Slice { id, settings } => {
                 let doc = self.current.as_ref().ok_or("Open a design first.")?;
                 Ok(bridge::preview(doc, id, &settings))
@@ -146,7 +150,9 @@ impl Session {
         let Ok(header) = serde_json::from_str::<Header<'_>>(raw) else {
             return error("Could not read the design request.", None);
         };
-        let id = (header.kind == "slice").then_some(header.id).flatten();
+        let id = matches!(header.kind, "slice" | "inspect")
+            .then_some(header.id)
+            .flatten();
         match catch_unwind(AssertUnwindSafe(|| {
             self.execute(header.kind, raw, Path::new(path))
         })) {

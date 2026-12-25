@@ -122,7 +122,7 @@ impl Document {
         if ext == "loom" {
             let mut p: Project = serde_json::from_slice(&bytes)
                 .map_err(|_| "This is not a readable LaGnome project.")?;
-            if p.format != "LaGnome" || !matches!(p.version, 1 | 2) {
+            if p.format != "LaGnome" || !matches!(p.version, 1..=3) {
                 return Err(
                     "Unsupported project version. Open it with the version that created it.".into(),
                 );
@@ -166,6 +166,7 @@ impl Document {
             project: None,
             image,
             settings: Settings {
+                precise_trace: true,
                 background,
                 colors,
                 width: (width * 10.).floor() / 10.,
@@ -200,7 +201,19 @@ impl Document {
         crate::studio::check_settings(settings)?;
         let p = Project {
             format: "LaGnome".into(),
-            version: 2,
+            // Older clients must not silently sew a differently indexed image
+            // or drop a local color decision. Untouched legacy jobs stay portable.
+            version: if settings.precise_trace
+                || !settings.area_threads.is_empty()
+                || !settings.keep_background.is_empty()
+                || settings.cleanup > 3.0
+                || settings.black_outline
+                || !settings.outline_areas.is_empty()
+            {
+                3
+            } else {
+                2
+            },
             name: self.name.clone(),
             settings: settings.clone(),
             png: png_string(&self.image)?,
@@ -319,7 +332,11 @@ pub fn render_svg(bytes: &[u8], edge: u32) -> Result<RgbaImage, String> {
     let mut pix = tiny_skia::Pixmap::new(width, height).ok_or("Invalid SVG dimensions.")?;
     resvg::render(
         &tree,
-        tiny_skia::Transform::from_scale(scale, scale),
+        // Match both rounded edges so an opaque canvas has no translucent last row.
+        tiny_skia::Transform::from_scale(
+            width as f32 / size.width(),
+            height as f32 / size.height(),
+        ),
         &mut pix.as_mut(),
     );
     let mut rgba = pix.take();

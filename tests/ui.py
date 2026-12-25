@@ -229,7 +229,7 @@ try:
         s=move((cx+45*mm,cy+45*doc['height']/doc['width']*mm),-12,-9)
         assert s['width']<90, s
         step('Direct manipulation, drag and resize')
-        click('[data-view=trace]')
+        click('[data-view=trace]');click('#skipAreas')
         shapes=responses[-1]['shapes']
         pnt=page.locator('#canvas').evaluate("""(el,shapes)=>{const box=el.getBoundingClientRect();
             const ctx=el.getContext('2d');const path=new Path2D();
@@ -241,16 +241,19 @@ try:
         page.mouse.click(*pnt)
         assert len(wait()['exclude'])==1,last('slice')
         original=wait()
+        click('[data-panel=setup]')
         assert original['smoothing']==65
         unsmoothed=smooth(0)
         assert unsmoothed['smoothing']==0
         assert unsmoothed['exclude']==original['exclude']
         assert click('#undo')['smoothing']==65
+        click('[data-view=trace]')
         assert not click('#includeAll')['exclude']
         click('#svg')
         page.wait_for_timeout(200)
         assert (dest/'design.svg').exists()
         step('Vector trace skip/restore and SVG output')
+        click('[data-panel=setup]')
         assert 'pattern' in init['defaults'], 'Rebuild the release pipeline with pattern support.'
         patterns=['tatami','wave','crosshatch','zigzag','scallop','honeycomb','diamond','ripple']
         assert page.locator('#pattern option').evaluate_all('options=>options.map(o=>o.value)')==patterns
@@ -265,7 +268,7 @@ try:
         assert page.locator('#pattern').is_disabled()
         assert not page.locator('#patternHint').is_visible()
         click('[data-mode=both]')
-        click('#editZone')
+        click('[data-view=trace]');click('#editZone')
         page.mouse.click(*pnt)
         assert page.locator('#zoneSelection').is_visible()
         assert page.locator('#zonePattern').input_value()=='tatami'
@@ -416,6 +419,7 @@ try:
         assert not wait()['marks']
         page.keyboard.press('Control+z')
         assert wait()['marks']==[126]
+        click('[data-panel=sequence]')
         click('#clearPins')
         assert not wait()['marks']
         step('Keyboard shortcuts and pause invalidation')

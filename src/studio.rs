@@ -6,6 +6,19 @@ use crate::{
 use image::RgbaImage;
 
 pub fn check_settings(s: &Settings) -> Result<(), String> {
+    let has_background = s.precise_trace && s.background;
+    let sources = s.colors.saturating_add(usize::from(has_background));
+    let mut kept = std::collections::HashSet::new();
+    if (!has_background && !s.keep_background.is_empty())
+        || s.keep_background.len() > 24_000
+        || s.keep_background
+            .iter()
+            .any(|&id| id >= 24_000 || !kept.insert(id))
+    {
+        return Err(
+            "Invalid or duplicate restored background area. Reset background edits.".into(),
+        );
+    }
     let valid_style = |mode: &str, pattern: &str| {
         matches!(mode, "fill" | "outline" | "both" | "bean")
             && crate::model::FILL_PATTERNS.contains(&pattern)
@@ -14,7 +27,7 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
         || s.zones.iter().any(|z| {
             z.overrides.as_ref().is_some_and(|keys| {
                 keys.len() > 6 || keys.iter().enumerate().any(|(i, k)| keys[..i].contains(k))
-            }) || z.source >= s.colors
+            }) || z.source >= sources
                 || !valid_style(&z.mode, &z.pattern)
                 || !(0.3..=1.5).contains(&z.spacing)
                 || !(1.0..=5.).contains(&z.length)
@@ -29,7 +42,7 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
         || !(0.3..=1.5).contains(&s.spacing)
         || !(1.0..=5.).contains(&s.length)
         || !(0.0..=180.).contains(&s.angle)
-        || !(0.0..=3.).contains(&s.cleanup)
+        || !(0.0..=6.).contains(&s.cleanup)
         || s.smoothing > 100
         || !(1.0..=200.).contains(&s.width)
         || !(-100.0..=100.0).contains(&s.x)
@@ -37,18 +50,37 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
     {
         return Err("Size, position or stitch setting is outside the available range.".into());
     }
-    if s.order.len() > s.colors
+    let mut assigned = std::collections::HashSet::new();
+    if s.area_threads.len() > 24_000
+        || s.area_threads.iter().any(|a| {
+            a.source >= sources
+                || a.region >= 24_000
+                || !(1..=78).contains(&a.thread)
+                || !assigned.insert((a.source, a.region))
+        })
+    {
+        return Err("Invalid or duplicate area thread. Reset area colors and try again.".into());
+    }
+    let mut outlined = std::collections::HashSet::new();
+    if s.outline_areas.len() > 24_000
+        || s.outline_areas.iter().any(|&[source, region]| {
+            source >= sources || region >= 24_000 || !outlined.insert([source, region])
+        })
+    {
+        return Err("Invalid or duplicate outline area. Reset the outline and try again.".into());
+    }
+    if s.order.len() > sources
         || s.order
             .iter()
-            .any(|l| l.source >= s.colors || !(1..=78).contains(&l.thread) || l.stops > 3)
+            .any(|l| l.source >= sources || !(1..=78).contains(&l.thread) || l.stops > 3)
     {
         return Err("Invalid thread settings. Reset the thread list to continue.".into());
     }
     if let Some(backup) = &s.multicolor
         && (backup.marks.len() > 64
-            || backup.order.len() > s.colors
+            || backup.order.len() > sources
             || backup.order.iter().enumerate().any(|(i, l)| {
-                l.source >= s.colors
+                l.source >= sources
                     || !(1..=78).contains(&l.thread)
                     || l.stops > 3
                     || backup.order[..i].iter().any(|o| o.source == l.source)

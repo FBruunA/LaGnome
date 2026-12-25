@@ -1,4 +1,4 @@
-# LaGnome 0.4.0 · Technical reference
+# LaGnome 0.5.0 · Technical reference
 
 [Downloads](README.md) · [First project](docs/first-project.md) · [Build from source](#native-builds) · [Run the tests](#reproduce-the-checks)
 
@@ -16,12 +16,20 @@ Use the **Janome 350E guide** toolbar button or F1 for the offline guide. The **
 
 1. Open a file or drag it onto the hoop. Clean, high-contrast shapes work best. A color budget and background removal are suggested from the image. You can override both.
 2. Select hoop A, B or C and the closest fabric or artwork profile. Fit the image, then use Prepare to move or scale it. Confirm the real hoop and fabric yourself.
-3. In Trace, choose **Skip areas** to exclude unwanted parts. Open **Zones** to give a shape, color or selection its own pattern. Inspect stitches inside the selection or choose **Preview stitches** for the full design.
+3. In Trace, choose **Quick skip** to exclude unwanted parts. Open **Zones** to give a shape, color or selection its own pattern. Inspect stitches inside the selection or choose **Preview stitches** for the full design.
 4. Use **Single thread** to keep internal regions in one thread. Use **Max colors 1** for a silhouette. Select **Threads** to change the order, hide layers, assign Janome spools or add extra pauses. Different colors automatically produce stops.
 5. Press **Slice**. Scrub or play the stitch path and check jumps. To add a precise pause, enter a stitch number or move the slider, then choose **Pause here**. To remove it, return to that stitch and press **Unpin**. Changing the stitch path can clear these pins. The status button shows warnings and section details.
 6. Save a **.loom** project for editing. **Save SVG** exports traced shapes. **Export JEF** writes the machine file. See the 350E guide for USB transfer and test sewing.
 
-## Working with zones in 0.4
+## Reviewing traced areas
+
+New images use a higher precision palette. Source areas that map to the same Janome spool remain independently editable. Background removal uses connected edges and retains a recoverable mask of the detected opaque background. Transparent pixels remain empty. Local thread assignments override layer colors. Single thread temporarily suppresses those assignments.
+
+**Simplify trace** compares the current regions with a proposed trace without committing edits. Detail cleanup uses a squared length threshold in square millimeters. The alternative small-area selection operates on the current regions. A black outline adds a final running stitch around the union of kept, selected areas, including holes. Review the section count after enabling it.
+
+New traces, local thread assignments, restored background areas, cleanup over 3 mm and black borders require version 3 of the project format. Use LaGnome 0.5 or later. Older projects retain their original tracing algorithm until explicitly upgraded. Save a copy before retracing.
+
+## Working with zones
 
 - **One color**. Open **Zones**, click the Blue swatch and choose Wave. Every active area of that source color now follows Wave. The swatches refer to the detected, thread-matched palette. With recolored artwork, choose **Assigned spools** to group by the actual thread.
 - **Several colors or hand-picked areas**. Turn on **Select multiple** or hold Control or Command while clicking. Add a second shade, toggle individual areas, or start with **All areas** and remove exceptions. Skipped regions and disabled layers stay outside the active color groups.
@@ -90,6 +98,7 @@ python tests/ui.py chromium
 python tests/ui.py webkit
 python tests/profiles.py target/release/examples/pipeline target/release/examples/pages
 python tests/ux.py target/release/examples/pipeline target/release/examples/pages
+python tests/areas.py target/release/examples/pipeline target/release/examples/pages
 python tests/guide.py target/release/examples/pipeline target/release/examples/pages
 ```
 

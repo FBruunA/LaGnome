@@ -258,3 +258,17 @@ body #manual{position:fixed;inset:0;margin:0;width:100%;max-width:100%;height:10
  body.expanded main>aside{height:100%;width:100%}
  body.expanded .workspace{display:none}
 }
+#traceTools button{min-height:40px;padding-inline:4px;font-size:13px}
+#traceTools .icon{display:block;width:16px;height:16px}
+#zonePanel #includeAll{margin:8px 0;width:100%;color:var(--teal)}
+.traceSummary button,.areaActions button,#intensity button,#reviewTrace,#areaColor,#pickSmall,#simplify{min-height:42px}
+#zoneSelection .selectionActions{margin-bottom:0}
+#zoneSelection #pickAgain{margin:0 auto 0 0}
+#zoneSelection #zoneTitle{font-size:14px}
+#zonePanel .borderOption{min-height:39px;font-size:13px}
+#zonePanel #zoneMeasures{margin:0 0 6px}
+#zonePanel .areaActions button{font-size:13px;gap:5px}
+#zonePanel .areaActions .icon{width:16px}
+#zoneSelection .heading{margin-bottom:0}
+#zonePanel .selectionActions .text{min-height:40px}
+@media(max-width:350px){#traceTools .icon,.areaActions .icon{display:none}#traceTools button{font-size:12px}#zonePanel .areaActions button{font-size:12px}.traceSummary button{font-size:11.5px}}

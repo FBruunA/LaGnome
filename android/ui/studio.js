@@ -39,13 +39,8 @@ $('zoneList').querySelector('.listHint').textContent='Tap an area to select it o
 $('zoneInputs').prepend($('patternTiles'));
 $('zoneSelection').querySelector('.heading').after($('zoneMeasures'));
 $('zoneReset').textContent='Reset';
-const pickAgain=document.createElement('button');
-pickAgain.id='pickAgain';pickAgain.className='text';pickAgain.innerHTML=icon('trace')+'Colors';
-pickAgain.setAttribute('aria-label','Choose other colors or areas');
-q('.selectionActions').prepend(pickAgain);
-$('zoneSelection').prepend(q('.selectionActions'));
 $('zoneList').before($('chooseZone').parentElement);
-pickAgain.onclick=()=>{$('zonePanel').scrollTop=0;setView('trace');};
+$('zoneList').after($('includeAll'));
 function phonePanel(name) {
   if(loadingPhone)return;
   sheet=name;body.dataset.sheet=name;
@@ -63,27 +58,11 @@ function collapseSheet() {
   if(view==='trace')setView('stitches');
   scheduleDraw();
 }
-function showPicked(){
-  updateMulti();
-  if(!chosen.size||$('multiPick').checked)return;
-  requestAnimationFrame(()=>{
-    if(!sheet||$('zoneSelection').hidden)return;
-    $('zonePanel').scrollTop+=$('zoneSelection').getBoundingClientRect().top-$('zonePanel').getBoundingClientRect().top;
-  });
-}
 $('doneSheet').onclick=$('doneZones').onclick=$('closeSheet').onclick=collapseSheet;
 for(const btn of panelBtns) btn.addEventListener('click',ev=>{
   if(sheet===btn.dataset.panel) {ev.stopImmediatePropagation();collapseSheet();}
   else if(btn.dataset.panel!=='zonePanel' && view==='trace')setView('stitches');
 },true);
-function updateMulti(){
-  const multi=$('multiPick').checked;
-  $('chooseZone').textContent=multi&&chosen.size?'Edit '+fmt(chosen.size)+(chosen.size===1?' area':' areas'):'Trace';
-}
-$('multiPick').addEventListener('change',updateMulti);
-$('chooseZone').onclick=()=>{
-  setView('trace'); if(chosen.size)$('zonePanel').scrollTop+=$('zoneSelection').getBoundingClientRect().top-$('zonePanel').getBoundingClientRect().top;
-};
 $('patternTiles').addEventListener('click',ev=>{ if(ev.target.closest('[data-motif-choice]')) setView('stitches'); });
 $('zonePattern').addEventListener('change',()=>setView('stitches'));
 $('sheetTitle').addEventListener('pointerdown',ev=>{
@@ -127,7 +106,7 @@ function fileMenu(){
     '<h3>Learn & explore</h3>'+
     item('samples','image','Sample designs')+item('useHelp','help','Using LaGnome on Android')+
     item('fieldGuide','machine','Janome 350E guide')+
-    '<p class="phoneFoot">LaGnome · Android preview 0.4.0 · Offline</p>');
+    '<p class="phoneFoot">LaGnome · Android preview 0.5.0 · Offline</p>');
   bind('pickPhoto',()=>$('gallery').click());bind('browse',()=>$('open').click());
   bind('keepProject',()=>fileAction('save'));bind('keepArt',()=>fileAction('svg'));
   bind('samples',sampleMenu);bind('useHelp',helpPhone);bind('fieldGuide',()=>$('guide').click());
@@ -159,9 +138,6 @@ $('options').onclick=()=>{
   bind('fitView',resetZoom);bind('redoPlan',()=>$('slice').click());
   bind('checkPlan',()=>$('status').click());bind('helpView',helpPhone);
 };
-q('[data-view=trace]').addEventListener('click',()=>{if(sheet!=='zonePanel') $('zones').click();});
-$('skipAreas').addEventListener('click',()=>toast('Tap a shape to skip or restore it.'));
-$('includeAll').textContent='Restore all';
 $('usb').onclick=()=>{if(!settings)return;fileAction('export');};
 function redrawDrives(){
   const linked=devices.some(d=>d.linked&&d.writable);

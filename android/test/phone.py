@@ -18,7 +18,7 @@ def exercise(browser,folder,width,height):
     def ipc(msg):
         sent.append(msg)
         if msg['type']=='ready':return [init,doc]
-        if msg['type']!='slice':return []
+        if msg['type'] not in ['slice','inspect']:return []
         print(json.dumps(msg),file=proc.stdin,flush=True)
         return [json.loads(proc.stdout.readline())]
     p.expose_function('runNative',ipc)
@@ -61,14 +61,26 @@ def exercise(browser,folder,width,height):
         tap('#dock [data-panel=sequence]');snap('threads')
         tap('[data-view=trace]');snap('zones')
         assert p.locator('#zonePanel').is_visible()
+        tap('#simplify');snap('simplify')
+        assert 'areas' in p.locator('#afterCount').inner_text()
+        tap('#leaveSimple')
         tap('#multiPick')
         tap('[data-color="1"]');tap('[data-color="2"]')
         assert p.locator('#chooseZone').inner_text()=='Edit 13 areas'
         tap('#chooseZone')
         assert '13 areas' in p.locator('#zoneTitle').inner_text()
-        tap('#pickAgain');tap('#noShapes');tap('#multiPick')
+        tap('#pickAgain');tap('#noShapes');tap('#simplify');snap('simplify')
+        assert 'areas' in p.locator('#afterCount').inner_text()
+        tap('#leaveSimple')
+        tap('#multiPick')
         tap('[data-color="1"]');snap('pick')
         assert '8 areas' in p.locator('#zoneTitle').inner_text()
+        tap('#areaColor');snap('colors')
+        tap('[data-thread="1"]')
+        assert len(sent[-1]['settings']['area_threads'])==8
+        tap('#undo');tap('#onlyZone')
+        assert len(sent[-1]['settings']['exclude'])==42
+        tap('#undo')
         tap('[data-motif-choice=zigzag]');snap('zigzag')
         assert p.locator('#stitches').inner_text()=='5,708'
         tap('#undo');tap('#doneSheet')

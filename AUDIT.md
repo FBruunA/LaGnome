@@ -1,4 +1,12 @@
-# LaGnome 0.4.0 · validation report
+# LaGnome 0.5.0 · Trace editor preview
+
+The release build passed 79 Rust library tests and nine integration tests. A separate decoder checked 73 JEF exports with 171,280 stitches. The input suite covered 20 successful import cases and rejected malformed examples.
+
+The new [area editor test](tests/areas.py) runs the shared Rust pipeline from Chromium, WebKit and the Android layout. A synthetic illustration went from 19 traced areas to four, including the hidden background. The test restores and skips the background, skips small areas, undoes and reapplies cleanup, assigns a local thread, checks both outline modes and reopens the saved project. It compares every sewn coordinate and color change count with an independent JEF decoder. Other tests cover touching colors, enclosed white details, antialiased edges and transparent margins.
+
+The Android interface passed layout checks at five sizes. The signed APK launched on a fresh Android 15 emulator. A physical phone, USB transfer, Windows launch, Intel Mac launch and MC350E stitch-out still need verification. These software tests use selected fixtures and simulated interactions.
+
+## Previous report for 0.4.0
 
 **Release status** — Local preview. The app and exported commands were checked in software. A Windows launch, an Intel Mac launch and a physical Memory Craft 350E stitch-out remain unverified. These checks cover representative cases and edge conditions. They do not prove that every possible input works.
 

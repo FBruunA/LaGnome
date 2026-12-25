@@ -2,11 +2,11 @@
 
 Make a Janome Memory Craft 350E design on your phone. Choose a picture, check the stitch preview and send a JEF to a USB stick. You can try the flower design immediately, even without a drive.
 
-**[Download the signed APK](https://github.com/FBruunA/LaGnome/releases/download/android-v0.4.0-preview.1/LaGnome-Android-arm64.apk)** · [Preview 1 and checksum](https://github.com/FBruunA/LaGnome/releases/tag/android-v0.4.0-preview.1) · [Skip to USB transfer](#send-to-a-usb-stick)
+**[Download the signed APK](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Android-arm64.apk)** · [Preview and checksums](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1) · [Skip to USB transfer](#send-to-a-usb-stick)
 
 <p align="center">
   <img src="images/home.png" width="31%" alt="Blue Garden on hoop A with its stitch timeline and Drive linked indicator">
-  <img src="images/zones.png" width="31%" alt="Eight blue petals selected together with Wave active and seven other fills available">
+  <img src="images/zones.png" width="31%" alt="Eight blue petals selected with controls to keep, skip, recolor and outline them">
   <img src="images/export.png" width="31%" alt="The export screen identifies the linked test drive, JEF name and destination">
 </p>
 
@@ -28,10 +28,19 @@ Tap **Zones → Blue → Zigzag**. All eight blue petals change together. Tap **
 
 1. **Pick a picture.** Tap **Gallery** to see thumbnails and select one photo. LaGnome receives only the picture you select. If the photo picker is unavailable, Android Files opens. For SVG artwork or an existing project, use **Files → Open from Files**. Flat graphics and transparent PNGs are good first projects. JPEG, HEIC, WebP, AVIF, BMP, GIF and TIFF are also supported. Use one frame or page. For large photos, crop to the subject first.
 2. **Choose the real hoop and fabric.** Open **Setup**, select **A** standard, **B** large or **C** free arm, then choose a profile. Start with **Auto** if unsure. Pick **Bold logo** and then **Wave** to keep the denser profile with curved rows. A pattern change alone preserves the profile.
-3. **Check the outline.** In **Arrange**, drag the design or a corner to move or resize it. Pinch to zoom. **Fit to hoop** leaves a small margin. In **Trace**, choose **Skip areas** and tap unwanted parts. Tap again to restore them. Inspect spaces inside letters and try **Setup → Trace smoothing** for rough edges.
+3. **Check the outline.** In **Arrange**, drag the design or a corner to move or resize it. Pinch to zoom. **Fit to hoop** leaves a small margin. In **Trace**, choose **Quick skip** and tap unwanted parts. Tap again to restore them. Inspect spaces inside letters and try **Setup → Trace smoothing** for rough edges.
 4. **Choose the thread plan.** Different colors create stops automatically. Open **Threads** to review the order. The first spool goes on before sewing, so the six-color sample has five changes. For one spool, turn on **Setup → Single thread**. To make a solid silhouette, try **Max colors 1** with **Fill** and **Remove background** instead.
 5. **Preview every section.** Tap **Done**, then play the timeline. Dragging in Preview moves the view. To add an extra pause, expand the timeline with its arrow, choose a stitch inside a section and tap **Pause here**. Set these pauses last because edits can change stitch positions. Same-thread pauses are experimental. Test them on scrap.
 6. **Keep a project.** Choose **Files → Save project** for an editable `.loom` copy. You can reopen it on Android, Windows or Mac. **Save traced SVG** keeps the shapes. **Export** creates the machine’s `.JEF` file. Recovery after switching apps is best effort, so save important work yourself.
+
+## Clean up a trace
+
+1. **Reduce clutter first.** Open **Trace → Simplify trace**. Compare the picture and area count before and after. Try **Balanced** and **Bold**, or lower **Max colors** to group similar shades. Check lettering and eyes before choosing **Apply trace**. Retracing can reset area edits and pauses. Review the warning or use **Undo**. To keep your current trace, select the small areas at the bottom of the dialog and choose **Skip** instead.
+2. **Choose what sews.** Use **Original** to compare the picture with the trace. Choose one shape, a whole color or **Select multiple**. Select again to deselect. **Skip** leaves an area bare, **Keep** restores it and **Keep only** skips everything outside the selection. Dashed areas are skipped. **Background → Keep** restores the detected paper. Transparent pixels stay empty.
+3. **Correct a color.** For example, choose all blue petals, open **Change color** and pick one spool. Clear the selection and choose a single petal to give it a different thread. **Use layer color** restores its link to Threads. Turn off **Single thread** before editing individual colors.
+4. **Add a black edge.** Turn on **Setup → Black outline** for the whole design, or select specific areas in **Trace** and turn on **Black outline** there. The final black stitch follows the outside and holes of the combined selection. Check the last spool and any extra stop in Preview. Start with **Fill** to avoid doubling up existing outlines.
+
+Older projects keep their original trace. To try the new tracing on an older project, save a copy and use **Trace → Retrace with improved colors**. Open projects using the new features with LaGnome 0.5 or later.
 
 ## Send to a USB stick
 

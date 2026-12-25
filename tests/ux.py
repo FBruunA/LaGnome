@@ -90,7 +90,7 @@ def exercise(browser,mode,folder):
         start(marks=[100])
         for _ in range(4):click('#zoomIn')
         drag(8,pt(0,0)[1],37,0);p.mouse.up();assert wait()['marks']==[100] and wait()['x']==0
-        start('--sampler',marks=[100]);click('[data-view=trace]')
+        start('--sampler',marks=[100]);click('[data-view=trace]');click('#skipAreas')
         drag(*pt(-50,-15),72,0);p.mouse.up()
         assert wait()['marks']==[100] and not wait()['exclude']
         click('#home')

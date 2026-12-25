@@ -27,10 +27,14 @@ fn main() -> Result<(), String> {
                 println!("{}", bridge::preview(&doc, *id, settings));
                 continue;
             }
+            Request::Inspect { id, settings } => {
+                println!("{}", bridge::inspect(&doc, *id, settings));
+                continue;
+            }
             Request::Export { .. } => "JEF",
             Request::Save { .. } => "loom",
             Request::Svg { .. } => "svg",
-            _ => return Err("Expected slice, save, svg or export.".into()),
+            _ => return Err("Expected slice, inspect, save, svg or export.".into()),
         };
         let dir = args.get(2).ok_or("Missing destination folder.")?;
         let path = Path::new(dir).join(format!("design.{ext}"));

@@ -311,27 +311,38 @@ impl Writer {
                 self.paths(fill::hatch(&loops, s)?, grid, &mut new_region, false)?;
             }
         }
-        if s.mode != "fill" {
-            let outlines = loops
-                .iter()
-                .map(|line| geometry::outline(line, s.smoothing))
-                .filter(|line| line.len() >= 4)
-                .map(|mut line| {
-                    line.pop();
-                    let k = line
-                        .iter()
-                        .enumerate()
-                        .min_by(|(_, a), (_, b)| self.pos.d2(**a).total_cmp(&self.pos.d2(**b)))
-                        .unwrap()
-                        .0;
-                    line.rotate_left(k);
-                    line.push(line[0]);
-                    vec![line]
-                })
-                .collect();
-            self.paths(outlines, grid, &mut new_region, s.mode != "both")?;
+        if s.mode != "fill" && !(s.mode == "both" && region.replace_border && !new_region) {
+            self.outlines(grid, &loops, s.smoothing, &mut new_region, s.mode != "both")?;
         }
         Ok(())
+    }
+
+    fn outlines(
+        &mut self,
+        grid: &Raster,
+        loops: &[Vec<Point>],
+        smoothing: u8,
+        new_region: &mut bool,
+        separate: bool,
+    ) -> Result<(), String> {
+        let outlines = loops
+            .iter()
+            .map(|line| geometry::outline(line, smoothing))
+            .filter(|line| line.len() >= 4)
+            .map(|mut line| {
+                line.pop();
+                let k = line
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| self.pos.d2(**a).total_cmp(&self.pos.d2(**b)))
+                    .unwrap()
+                    .0;
+                line.rotate_left(k);
+                line.push(line[0]);
+                vec![line]
+            })
+            .collect();
+        self.paths(outlines, grid, new_region, separate)
     }
 }
 
@@ -386,16 +397,73 @@ struct Prepared {
     grid: Raster,
     regions: Vec<Vec<Region>>,
     order: Vec<Layer>,
+    /// Sewing layer index for each original [source][region].
+    targets: Vec<Vec<usize>>,
     palette: Vec<u8>,
+    colors_rgb: Vec<[u8; 3]>,
+    background_source: Option<usize>,
+}
+
+/// Keep trace IDs tied to their raster components. Reassigning a thread
+/// changes only the destination used to sequence those components.
+fn target_layers(
+    settings: &Settings,
+    regions: &[Vec<Region>],
+    order: &mut Vec<Layer>,
+) -> Result<Vec<Vec<usize>>, String> {
+    let mut targets = vec![vec![]; regions.len()];
+    let mut first = [None; 79];
+    for (index, layer) in order.iter().enumerate() {
+        targets[layer.source] = vec![index; regions[layer.source].len()];
+        if layer.enabled {
+            first[layer.thread as usize].get_or_insert(index);
+        }
+    }
+    for a in &settings.area_threads {
+        let target = targets
+            .get_mut(a.source)
+            .and_then(|list| list.get_mut(a.region))
+            .ok_or("An area color no longer matches the artwork. Reset area colors.")?;
+        let home = &order[*target];
+        if settings.multicolor.is_some() || !home.enabled || home.thread == a.thread {
+            continue;
+        }
+        // Unmatched spools follow the last source layer, in first-assigned
+        // order. Extra pauses stay with the original layer that owns them.
+        *target = *first[a.thread as usize].get_or_insert_with(|| {
+            order.push(Layer {
+                source: a.source,
+                thread: a.thread,
+                enabled: true,
+                pause: false,
+                stops: 0,
+            });
+            order.len() - 1
+        });
+    }
+    Ok(targets)
 }
 
 fn prepare(image: &RgbaImage, settings: &Settings) -> Result<Prepared, String> {
     let (w, h) = validate(image, settings)?;
     let indexed = quantize::analyze(image, settings)?;
-    let order = layers(settings, &indexed.palette)?;
+    let mut order = layers(settings, &indexed.palette)?;
     let mut grid = Raster::new(&indexed, settings, w, h);
     grid.clean(settings.cleanup);
     let mut regions = grid.regions(indexed.palette.len())?;
+    if let Some(source) = indexed.background_source {
+        for region in &mut regions[source] {
+            region.excluded = true;
+        }
+        for &id in &settings.keep_background {
+            let region = regions[source]
+                .get_mut(id)
+                .ok_or("A restored background area no longer matches this image.")?;
+            region.excluded = false;
+        }
+    } else if !settings.keep_background.is_empty() {
+        return Err("This image has no background areas to restore.".into());
+    }
     for (index, z) in settings.zones.iter().enumerate() {
         let region = regions
             .get_mut(z.source)
@@ -414,8 +482,27 @@ fn prepare(image: &RgbaImage, settings: &Settings) -> Result<Prepared, String> {
             )?;
         region.excluded = true;
     }
+    let targets = target_layers(settings, &regions, &mut order)?;
+    for &[source, id] in &settings.outline_areas {
+        let region = regions
+            .get_mut(source)
+            .and_then(|list| list.get_mut(id))
+            .ok_or("An outline area no longer matches the image. Reset the outline.")?;
+        region.outlined = true;
+    }
+    if settings.black_outline || !settings.outline_areas.is_empty() {
+        for (areas, layers) in regions.iter_mut().zip(&targets) {
+            for (r, &target) in areas.iter_mut().zip(layers) {
+                r.outlined =
+                    (settings.black_outline || r.outlined) && !r.excluded && order[target].enabled;
+            }
+        }
+    }
     Ok(Prepared {
         grid,
+        targets,
+        background_source: indexed.background_source,
+        colors_rgb: indexed.colors_rgb,
         regions,
         order,
         palette: indexed.palette,
@@ -426,8 +513,47 @@ fn prepare(image: &RgbaImage, settings: &Settings) -> Result<Prepared, String> {
 /// Region IDs are local to the source color and assigned by first visible cell
 /// in row-major order. Hiding or reordering layers cannot renumber them.
 pub fn trace(image: &RgbaImage, settings: &Settings) -> Result<Vec<Shape>, String> {
+    Ok(trace_with_palette(image, settings)?.0)
+}
+
+pub(crate) fn trace_with_palette(
+    image: &RgbaImage,
+    settings: &Settings,
+) -> Result<(Vec<Shape>, Vec<u8>), String> {
     let mut prepared = prepare(image, settings)?;
-    trace_prepared(&mut prepared, settings)
+    let shapes = trace_prepared(&mut prepared, settings)?;
+    Ok((shapes, prepared.palette))
+}
+
+impl Prepared {
+    fn outline(&mut self) -> Result<Vec<Vec<Point>>, String> {
+        if self.regions.iter().flatten().any(|r| r.outlined) {
+            let paths = self.grid.outline_union(&mut self.regions)?;
+            if paths.iter().map(Vec::len).sum::<usize>() > MAX_COMMANDS {
+                return Err(COMPLEX.into());
+            }
+            Ok(paths)
+        } else {
+            Ok(vec![])
+        }
+    }
+}
+
+pub(crate) type Artwork = (Vec<Shape>, Vec<Vec<[f64; 2]>>);
+
+pub(crate) fn trace_for_svg(image: &RgbaImage, settings: &Settings) -> Result<Artwork, String> {
+    let mut prepared = prepare(image, settings)?;
+    let shapes = trace_prepared(&mut prepared, settings)?;
+    let outline = prepared
+        .outline()?
+        .into_iter()
+        .map(|line| {
+            line.into_iter()
+                .map(|p| [p.0 + settings.x, p.1 + settings.y])
+                .collect()
+        })
+        .collect();
+    Ok((shapes, outline))
 }
 
 fn trace_prepared(prepared: &mut Prepared, settings: &Settings) -> Result<Vec<Shape>, String> {
@@ -439,7 +565,8 @@ fn trace_prepared(prepared: &mut Prepared, settings: &Settings) -> Result<Vec<Sh
     } = prepared;
     let mut result = vec![];
     let mut count = 0usize;
-    for layer in order.iter().filter(|l| l.enabled) {
+    let originals = prepared.palette.len();
+    for layer in order[..originals].iter().filter(|l| l.enabled) {
         for (region, r) in regions[layer.source].iter_mut().enumerate() {
             let contours = grid.contours(r)?;
             if contours.is_empty() {
@@ -459,11 +586,15 @@ fn trace_prepared(prepared: &mut Prepared, settings: &Settings) -> Result<Vec<Sh
                 .collect();
             r.traced = Some(contours);
             r.preview_index = Some(result.len());
+            let target = prepared.targets[layer.source][region];
             result.push(Shape {
                 bounds: None,
                 sewn: 0,
                 source: layer.source,
-                thread: layer.thread,
+                layer: (target < originals).then_some(order[target].source),
+                background: prepared.background_source == Some(layer.source),
+                rgb: prepared.colors_rgb[layer.source],
+                thread: order[target].thread,
                 region,
                 excluded: r.excluded,
                 paths,
@@ -489,23 +620,39 @@ pub fn digitize_with_trace(image: &RgbaImage, settings: &Settings) -> Result<Dig
 }
 
 fn sew_prepared(
-    prepared: Prepared,
+    mut prepared: Prepared,
     settings: &Settings,
     shapes: &mut [Shape],
 ) -> Result<(Plan, Vec<u8>), String> {
+    let outline = prepared.outline()?;
     let Prepared {
         mut grid,
-        mut regions,
+        regions,
         order,
         palette,
+        targets,
+        ..
     } = prepared;
+    // The clipping mask still belongs to each area's original source,
+    // even when a spool collects regions from several different layers.
+    let mut batches: Vec<Vec<(u8, Region)>> = (0..order.len()).map(|_| vec![]).collect();
+    for (source, areas) in regions.into_iter().enumerate() {
+        for (r, target) in areas.into_iter().zip(&targets[source]) {
+            if !r.excluded && order[*target].enabled {
+                batches[*target].push((source as u8, r));
+            }
+        }
+    }
     let mut plan = Plan {
         blocks: vec![],
         warnings: vec![],
     };
     let mut position = Point(0., 0.);
     let mut count = 0usize;
-    for layer in order.iter().filter(|l| l.enabled) {
+    for (layer, mut pending) in order.iter().zip(batches) {
+        if pending.is_empty() {
+            continue;
+        }
         let mut writer = Writer {
             stitches: vec![],
             pos: position,
@@ -515,19 +662,18 @@ fn sew_prepared(
             max_len: settings.length,
             source: layer.source as u8,
         };
-        let pending = &mut regions[layer.source];
-        pending.retain(|r| !r.excluded);
         while !pending.is_empty() {
             let nearest = pending
                 .iter()
                 .take(512)
                 .enumerate()
-                .min_by(|(_, a), (_, b)| {
+                .min_by(|(_, (_, a)), (_, (_, b))| {
                     writer.pos.d2(a.center).total_cmp(&writer.pos.d2(b.center))
                 })
                 .unwrap()
                 .0;
-            let region = pending.swap_remove(nearest);
+            let (source, region) = pending.swap_remove(nearest);
+            writer.source = source;
             let index = region.preview_index;
             let start = writer.stitches.len();
             writer.region(&mut grid, region, settings)?;
@@ -550,6 +696,33 @@ fn sew_prepared(
             return Err(COMPLEX.into());
         }
         add_layer(&mut plan, layer, writer.stitches)?;
+    }
+    if !outline.is_empty() {
+        let mut writer = Writer {
+            stitches: vec![],
+            pos: position,
+            prev: None,
+            body_start: 0,
+            bean: false,
+            max_len: settings.length.min(2.5),
+            source: 0,
+        };
+        // Always jump to a new ring, including a hole in the same island.
+        writer.outlines(&grid, &outline, settings.smoothing, &mut true, true)?;
+        writer.finish();
+        if count + writer.stitches.len() > MAX_COMMANDS {
+            return Err(COMPLEX.into());
+        }
+        if !writer.stitches.is_empty() {
+            let black = Layer {
+                source: palette.len(),
+                thread: 1,
+                enabled: true,
+                pause: false,
+                stops: 0,
+            };
+            add_layer(&mut plan, &black, writer.stitches)?;
+        }
     }
     if plan.blocks.is_empty() {
         return Err(
@@ -593,5 +766,7 @@ fn apply_placement(plan: &mut Plan, s: &Settings) -> (i32, i32) {
     (dx, dy)
 }
 
+#[cfg(test)]
+mod area_threads;
 #[cfg(test)]
 mod tests;

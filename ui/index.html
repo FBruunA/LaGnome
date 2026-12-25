@@ -39,9 +39,10 @@
           <button data-view="stitches" class="active" data-icon="needle" title="Inspect the stitch plan (2)">Preview</button>
         </div>
         <div id="traceTools" class="floating" hidden>
-          <button id="skipAreas" aria-pressed="true" data-icon="hide" title="Click areas to skip or restore them">Skip areas</button>
-          <button id="editZone" aria-pressed="false" data-icon="controls" title="Click an area and customize its stitches">Edit zone</button>
+          <button id="editZone" aria-pressed="true" data-icon="trace" title="Select areas to keep, skip or recolor">Select</button>
+          <button id="skipAreas" aria-pressed="false" data-icon="hide" title="Click areas to skip or restore them">Quick skip</button>
           <div class="divider"></div>
+          <button id="originalTrace" aria-pressed="false" data-icon="image" title="Compare with the original picture">Original</button>
           <button id="includeAll">Reset</button><button id="svg" data-icon="download">Save SVG</button>
         </div>
         <div class="floating toggles">
@@ -128,8 +129,11 @@
           <button class="text" id="adoptProfile" hidden title="Keep each pattern and let Setup set its spacing, stitch type, underlay, length and angle">Use profile for all patterns</button>
           <div class="quickOptions">
           <label class="row check" title="Keep detail from every enabled color and stitch it with one thread. Use Max colors 1 for a silhouette.">Single thread <input type="checkbox" id="single"></label>
-          <label class="row check" title="Exclude a uniform background from the edge of your image">Remove background <input type="checkbox" id="background"></label> 
+          <label class="row check" title="Detect the edge background. Restore individual pieces in Trace.">Remove background <input type="checkbox" id="background"></label>
           </div>
+          <label class="row check borderOption" title="Sew the boundary of the kept design in black as a finishing pass.">Black outline <input type="checkbox" id="blackOutline"></label>
+          <p id="borderNote" hidden></p>
+          <button id="reviewTrace" class="outline" data-icon="trace">Review areas &amp; colors</button>
           <button id="singleChoice" class="outline" hidden></button>
           <p id="monoNote" hidden>Turn off Single thread to restore your multicolor setup.</p>
         </section>
@@ -197,7 +201,7 @@
             <summary>Advanced settings<span data-icon="down"></span></summary>
             <p>These are starting points. Test on a scrap of your project fabric.</p>
           <label class="row" title="Discard small isolated details below this area (side length squared).">Detail cleanup
-            <span class="number"><input id="cleanup" type="number" min="0" max="3" step="0.1"><small>mm</small></span>
+            <span class="number"><input id="cleanup" type="number" min="0" max="6" step="0.1"><small>mm</small></span>
           </label>
           <label class="row" id="spacingRow" title="Distance between fill rows. Smaller values make denser embroidery."><span id="spacingLabel">Row spacing</span>
             <span class="number"><input id="spacing" type="number" min="0.3" max="1.5" step="0.01"><small>mm</small></span>
@@ -217,7 +221,14 @@
       <div class="panel" id="zonePanel" hidden>
         <section class="zoneTop">
           <div class="heading"><h2>Choose areas</h2><button class="text" id="doneZones" data-icon="check">Done</button></div>
+          <div class="traceSummary" role="group" aria-label="Select areas by status">
+            <button id="keptAreas" title="Select all kept areas"></button>
+            <button id="skippedAreas" title="Select all skipped areas"></button>
+            <button id="edgeAreas" title="Select the detected background" hidden>Background</button>
+          </div>
+          <button class="outline" id="simplify" data-icon="controls">Simplify trace</button>
           <p id="zoneInstruction">Click a shape or choose a color to select all its active areas.</p>
+          <button id="upgradeTrace" class="text" hidden>Retrace with improved colors</button>
           <div id="groupChoice" class="segments" hidden><button data-group="source">Original colors</button><button data-group="thread">Assigned spools</button></div>
           <div id="zoneColors" role="group" aria-label="Select by original color"></div>
           <div class="row selectionBar">
@@ -238,9 +249,18 @@
           </div>
         </section>
         <section id="zoneSelection" hidden>
-          <div class="heading"><h2 id="zoneTitle" aria-live="polite"></h2><button id="zoneReset" class="text" title="Return selected areas to Setup">Reset selection</button></div>
+          <div class="selectionActions"><button id="pickAgain" class="text" data-icon="trace" aria-label="Choose other colors or areas">Colors</button><button id="sameColor" class="text">Select this color</button><button id="clearPick" class="text" title="Deselect without changing stitches">Clear</button></div>
+          <div class="heading"><h2 id="zoneTitle" aria-live="polite"></h2><button id="zoneReset" class="text" title="Return the selected stitch patterns to Setup">Reset pattern</button></div>
           <p id="zoneMeasures"></p>
-          <div class="selectionActions"><button id="sameColor" class="text">Select this color</button><button id="skipZone" class="text" data-icon="hide">Skip</button><button id="restoreZone" class="text" hidden>Restore</button></div>
+          <div class="areaActions" role="group" aria-label="Which areas should sew?">
+            <button id="restoreZone" data-icon="check">Keep</button>
+            <button id="skipZone" data-icon="hide">Skip</button>
+            <button id="onlyZone" title="Keep this selection and skip the other visible areas">Keep only</button>
+          </div>
+          <button id="areaColor" class="outline" title="Assign a Janome thread to the selected areas"></button>
+          <p id="areaHelp" hidden></p>
+          <label class="row check borderOption" title="Finish the outside and holes in black">Black outline <input type="checkbox" id="outlineZone"></label>
+          <p id="outlineHelp" hidden></p>
           <div id="zoneInputs">
             <label class="row">Stitch type<span class="select"><select id="zoneMode">
               <option value="fill">Fill</option><option value="both">Fill + outline</option>
@@ -283,6 +303,7 @@
         <section>
           <div class="heading"><h2>Thread sequence</h2><button class="text" id="auto">Reset to auto</button></div>
           <div class="summary" id="sequenceSummary"></div>
+          <div id="sewnColors" hidden></div>
           <p>Drag a layer or use its arrows to reorder. Select a spool to change thread.</p>
           <div id="layers"></div>
         </section>

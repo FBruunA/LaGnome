@@ -26,7 +26,7 @@ use tao::{
 use wry::{WebView, WebViewBuilder};
 
 enum Action {
-    Request(Request),
+    Request(Box<Request>),
     Drop(PathBuf),
     Opened(Arc<Document>, String),
     Reply(String),
@@ -40,7 +40,7 @@ enum Job {
     Demo,
     Mascot,
     Sampler,
-    Slice(Arc<Document>, u64, Request),
+    Preview(Arc<Document>, Arc<AtomicU64>, u64, Request),
     Write(Arc<Document>, PathBuf, Request),
 }
 
@@ -103,18 +103,22 @@ fn opened(doc: Document) -> Result<Action, String> {
     Ok(Action::Opened(Arc::new(doc), msg))
 }
 
-fn perform(job: Job, latest: &AtomicU64) -> Result<Option<Action>, String> {
+fn perform(job: Job) -> Result<Option<Action>, String> {
     let result = match job {
         Job::Sampler => opened(Document::sampler()?)?,
         Job::Mascot => opened(Document::mascot()?)?,
         Job::Demo => opened(Document::sample()?)?,
         Job::Startup(path) | Job::Read(path) => opened(Document::open(&path)?)?,
-        Job::Slice(doc, generation, Request::Slice { id, settings }) => {
+        Job::Preview(doc, latest, generation, request) => {
             // A slider can queue many transient previews. Skip superseded ones.
             if latest.load(Ordering::Acquire) != generation {
                 return Ok(None);
             }
-            let reply = bridge::preview(&doc, id, &settings);
+            let reply = match request {
+                Request::Slice { id, settings } => bridge::preview(&doc, id, &settings),
+                Request::Inspect { id, settings } => bridge::inspect(&doc, id, &settings),
+                _ => return Err("Invalid preview request.".into()),
+            };
             if latest.load(Ordering::Acquire) != generation {
                 return Ok(None);
             }
@@ -124,7 +128,6 @@ fn perform(job: Job, latest: &AtomicU64) -> Result<Option<Action>, String> {
             let msg = bridge::write(&doc, &req, &path)?;
             Action::Stored(matches!(req, Request::Save { .. }).then_some(path), msg)
         }
-        _ => return Err("Invalid slice request.".into()),
     };
     Ok(Some(result))
 }
@@ -185,7 +188,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         .with_ipc_handler(move |req| {
             let event = match serde_json::from_str::<Request>(req.body()) {
-                Ok(r) => Action::Request(r),
+                Ok(r) => Action::Request(Box::new(r)),
                 Err(e) => Action::Failed(format!("Could not read the request. {e}")),
             };
             let _ = incoming.send_event(event);
@@ -208,17 +211,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let web = builder.build(&window)?;
     let output = event_loop.create_proxy();
     let (queue, rx) = mpsc::channel::<Job>();
-    let gen_id = Arc::new(AtomicU64::new(0));
-    let latest = gen_id.clone();
+    // A speculative cleanup cannot cancel the actual editor preview.
+    let slice_generation = Arc::new(AtomicU64::new(0));
+    let inspect_generation = Arc::new(AtomicU64::new(0));
     thread::Builder::new().name("digitizer".into()).stack_size(12*1024*1024).spawn(move||{
         for job in rx {
-            let id=match &job {Job::Slice(_,_,Request::Slice{id,..})=>Some(*id),_=>None};
+            let id = match &job {
+                Job::Preview(_, _, _, Request::Slice { id, .. } | Request::Inspect { id, .. }) => Some(*id),
+                _ => None,
+            };
             let startup=match &job {Job::Startup(path)=>Some(path.clone()),_=>None};
             let failed=|msg| match startup {
                 Some(path)=>Action::StartupFailed(path,msg),
                 None=>Action::Failed(msg),
             };
-            let event=match std::panic::catch_unwind(||perform(job,&latest)){
+            let event=match std::panic::catch_unwind(||perform(job)){
                 Ok(Ok(Some(event)))=>event,
                 Ok(Ok(None))=>continue,
                 Ok(Err(msg))=>failed(msg),
@@ -242,7 +249,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // The window, web context and webview must outlive the event loop.
         let _keep=&context;
         match event {
-            Event::WindowEvent{event:WindowEvent::CloseRequested,..} | Event::UserEvent(Action::Request(Request::Close))=>{
+            Event::WindowEvent{event:WindowEvent::CloseRequested,..}=>{
                 if !busy && confirm(&window,dirty){*flow=ControlFlow::Exit;}
             }
             Event::UserEvent(Action::Opened(doc,msg))=>{
@@ -271,29 +278,47 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Event::UserEvent(Action::Failed(msg))=>{
                 busy=false; status(&web,"error",&msg);
             }
-            Event::UserEvent(Action::Request(Request::Reference{index}))=>open_reference(index),
-            Event::UserEvent(Action::Request(Request::Dirty{value}))=>{
-                if value!=dirty && let Some(doc)=&current {title(&window,doc,value);}
-                dirty=value;
+            Event::UserEvent(Action::Drop(p)) if !busy => {
+                if !confirm(&window,dirty){return;}
+                busy=true;
+                status(&web,"busy","Opening artwork…");
+                let _=queue.send(Job::Read(p));
             }
-            Event::UserEvent(Action::Request(req @ Request::Slice{..}))=>{
-                if let Some(doc)=&current{
-                    let generation=gen_id.fetch_add(1,Ordering::AcqRel)+1;
-                    let _=queue.send(Job::Slice(doc.clone(),generation,req));
-                }
-            }
-            Event::UserEvent(action) if !busy => {
-                let job=match action {
-                    Action::Request(Request::Ready)=>{
+            Event::UserEvent(Action::Request(req)) => {
+                let job=match *req {
+                    Request::Close => {
+                        if !busy && confirm(&window,dirty){*flow=ControlFlow::Exit;}
+                        return;
+                    }
+                    Request::Reference{index} => return open_reference(index),
+                    Request::Dirty{value} => {
+                        if value!=dirty && let Some(doc)=&current {title(&window,doc,value);}
+                        dirty=value;
+                        return;
+                    }
+                    req @ (Request::Slice{..}|Request::Inspect{..}) => {
+                        if let Some(doc)=&current{
+                            let latest = if matches!(req, Request::Inspect{..}) {
+                                &inspect_generation
+                            } else {
+                                &slice_generation
+                            };
+                            let generation = latest.fetch_add(1,Ordering::AcqRel)+1;
+                            let _ = queue.send(Job::Preview(doc.clone(),latest.clone(),generation,req));
+                        }
+                        return;
+                    }
+                    _ if busy => return,
+                    Request::Ready=>{
                         send(&web,&bridge::init());
                         initial.take().map_or(Job::Demo,Job::Startup)
                     }
-                    Action::Request(Request::Retry)=>{
+                    Request::Retry=>{
                         let Some(path)=retry.clone() else {status(&web,"cancel","");return;};
                         if !confirm(&window,dirty){status(&web,"cancel","");return;}
                         Job::Startup(path)
                     }
-                    Action::Request(Request::Open)=>{
+                    Request::Open=>{
                         let Some(p)=FileDialog::new().set_parent(&window)
                             .set_title("Open artwork or LaGnome project")
                             .add_filter("Images & projects",&[FORMATS,&["loom"]].concat())
@@ -303,11 +328,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         if !confirm(&window,dirty){return;}
                         Job::Read(p)
                     }
-                    Action::Drop(p)=>{if !confirm(&window,dirty){return;} Job::Read(p)}
-                    Action::Request(Request::Sampler)=>{if !confirm(&window,dirty){return;} Job::Sampler}
-                    Action::Request(Request::Mascot)=>{if !confirm(&window,dirty){return;} Job::Mascot}
-                    Action::Request(Request::Demo)=>{if !confirm(&window,dirty){return;} Job::Demo}
-                    Action::Request(req)=>{
+                    Request::Sampler=>{if !confirm(&window,dirty){return;} Job::Sampler}
+                    Request::Mascot=>{if !confirm(&window,dirty){return;} Job::Mascot}
+                    Request::Demo=>{if !confirm(&window,dirty){return;} Job::Demo}
+                    req=>{
                         let Some(doc)=&current else{return;};
                         let (name,title,ext)=match &req {
                             Request::Save{..}=>(doc.save_name(),"Save LaGnome project","loom"),
@@ -326,7 +350,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         Job::Write(doc.clone(),p,req)
                     }
-                    _=>return
                 };
                 busy=true;
                 let label=match &job {Job::Startup(_)|Job::Read(_)|Job::Demo|Job::Mascot|Job::Sampler=>"Opening artwork…",Job::Write(_,_,Request::Export{..})=>"Checking and writing stitches…",_=>"Saving…"};

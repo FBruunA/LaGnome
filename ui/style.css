@@ -313,7 +313,7 @@ dialog h2 { font-size: 16px }
 .zoneActions { display: flex; gap: 7px; margin-top: 14px }
 .zoneActions button { flex: auto; font-size: 12px; color: var(--teal); min-height: 34px }
 .zoneActions button[aria-pressed=true] { background: var(--teal); color: white; box-shadow: none }
-#applyLayer, #restoreZone { width: 100%; margin-top: 10px; color: var(--teal); font-weight: 560 }
+#applyLayer { width: 100%; margin-top: 10px; color: var(--teal); font-weight: 560 }
 .patternLine .select { flex: 1; min-width: 103px; max-width: 150px; margin: 0 }
 .patternLine { gap: 8px }
 #zones { margin-right: -3px }
@@ -503,3 +503,55 @@ dialog h2 { font-size: 16px }
 #zonePanel .areaRow button>span { overflow-wrap:anywhere }
 @media (max-width:1050px) { #dimensions {font-size:11px} }
 @media (max-height:740px) { #setup .heading {margin-bottom:3px} #setup section {padding-block:6px} }
+
+/* The same trace controls work with pointer, keyboard and touch. */
+#reviewTrace,#simplify,#areaColor,#pickSmall{width:100%;margin-top:8px;min-height:36px;color:var(--teal);font-weight:600}
+#reviewTrace,#simplify{background:var(--wash);box-shadow:none}
+.traceSummary,.areaActions,#intensity,.simpleActions{display:flex;align-items:center;gap:6px}
+.traceSummary button,.areaActions button,#intensity button{flex:1;min-width:0;border:1px solid var(--border);font-size:12px;font-weight:600;min-height:35px}
+#keptAreas {color:var(--teal)}
+#skippedAreas:enabled {color:#aa3c20;background:#fff2eb;border-color:#efc9bb}
+#zonePanel #zoneInstruction{margin-top:8px}
+#zonePanel .selectionActions{margin:0 0 6px;gap:8px}
+#pickAgain{margin-right:auto}
+#zonePanel #zoneMeasures{margin:3px 0 9px}
+#zonePanel .selectionActions .text{min-height:32px}
+#zoneTitle{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.areaActions button[aria-pressed=true],#intensity button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+.areaActions #skipZone[aria-pressed=true],#traceTools #skipAreas[aria-pressed=true]{background:#aa4022;color:white;border-color:#aa4022}
+#areaColor{background:white;padding:7px 10px;justify-content:start;gap:7px;text-align:left;white-space:normal}
+#areaColor .spool{width:19px;height:22px}
+#areaColor strong{color:var(--ink);flex:1;font-size:13px;font-weight:600}
+#areaColor span{font-size:12px;white-space:nowrap}
+#areaColor .icon{width:16px}
+#areaHelp,#outlineHelp,#borderNote,#simplifyReset{color:#8e411e;line-height:1.45;margin:6px 0}
+.borderOption{font-size:13px;font-weight:530;gap:8px}
+.borderOption:before{content:'';border:2px solid #142126;border-radius:45% 45% 48% 32%;width:13px;height:13px;transform:rotate(-30deg)}
+.borderOption input{margin-left:auto}
+input[type=checkbox]:indeterminate{background:#bd632d}
+input[type=checkbox]:indeterminate:before{transform:translateX(7px)}
+#sewnColors{border-bottom:1px solid var(--line);margin:8px 0;padding:8px 0}
+#sewnColors ol{margin:5px 0;padding-left:22px;font-size:13px}
+#sewnColors li{padding:3px}
+#sewnColors i{display:inline-block;width:13px;height:13px;border-radius:4px;box-shadow:inset 0 0 0 1px #0002;margin-right:8px;vertical-align:-2px}
+.colorContext{padding:0 0 12px}
+#dialog .colorContext .heading{padding:0;border:0}
+.recentColors{display:flex;gap:4px;flex-wrap:wrap}
+.recentColors button{min-width:41px;height:43px;border:1px solid var(--line)}
+.recentColors button[aria-pressed=true]{border-color:var(--teal)}
+.simplePair{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.simplePair div{text-align:center;background:#f4f6f1;border:1px solid var(--line);border-radius:11px;padding:8px 4px;color:var(--secondary);font-size:13px}
+.simplePair div+div{background:#f0faf7;border-color:#aed6c7}
+.simplePair b{display:block;color:var(--ink);font-size:15px}
+.simplePair canvas{display:block;width:100%;height:auto;margin:4px auto;max-height:19vh;object-fit:contain}
+#modalBody #inspectNote{color:var(--teal);font-size:13px;text-align:center;padding:8px}
+.reduce{display:grid;align-items:center;grid-template-columns:1fr auto;font-weight:600;margin:9px 0 2px}
+.reduce input{grid-column:1/-1;width:100%;height:28px;appearance:auto;accent-color:var(--teal)}
+.reduce output{color:var(--teal)}
+#intensity button{padding:0 3px;min-height:34px}
+#simplifyHint,.selectTiny p{line-height:1.5;color:var(--secondary)}
+.simpleActions .button{flex:1}
+.selectTiny{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.selectTiny p{margin:4px 0}
+#traceTools{gap:1px;padding:3px}
+@media (max-width:1010px){#traceTools button{padding-inline:6px}#traceTools .icon{display:none}}

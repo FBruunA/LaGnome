@@ -1,6 +1,6 @@
 # Your first LaGnome project
 
-[Download LaGnome](https://github.com/FBruunA/LaGnome/releases/tag/v0.4.0) · [Print these steps](LaGnome-Quick-Start.pdf) · [Machine notes](../MACHINE.md) · [Back to the project](../README.md)
+[Download LaGnome](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1) · [Print these steps](LaGnome-Quick-Start.pdf) · [Machine notes](../MACHINE.md) · [Back to the project](../README.md)
 
 Start with the included flowers. You can try different stitches, watch the thread changes and undo every experiment before connecting a USB stick.
 
@@ -8,14 +8,14 @@ Start with the included flowers. You can try different stitches, watch the threa
 
 | Computer | What to do |
 | --- | --- |
-| [Windows x64](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-Windows-x64.zip) | Right-click the ZIP, choose **Extract All** and open the extracted folder. Run **LaGnome.exe**. Leave **WebView2Loader.dll** beside it. If the WebView2 runtime is missing, use [Microsoft’s Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
-| [Mac, including Intel](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-macOS-Universal.zip) | Double-click the ZIP to extract it. Open the **LaGnome** folder, then **LaGnome.app**. The app bundle requests macOS 12.3 or later. Use an up-to-date version of macOS. |
+| [Windows x64](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-Windows-x64.zip) | Right-click the ZIP, choose **Extract All** and open the extracted folder. Run **LaGnome.exe**. Leave **WebView2Loader.dll** beside it. If the WebView2 runtime is missing, use [Microsoft’s Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
+| [Mac, including Intel](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-macOS-Universal.zip) | Double-click the ZIP to extract it. Open the **LaGnome** folder, then **LaGnome.app**. The app bundle requests macOS 12.3 or later. Use an up-to-date version of macOS. |
 
-This preview has an unsigned Windows build and an unnotarized Mac build. If the operating system blocks launch, check that the ZIP came from the [release page](https://github.com/FBruunA/LaGnome/releases/tag/v0.4.0). Leave system protections enabled. You can also [build from source](../REFERENCE.md#native-builds).
+This preview has an unsigned Windows build and an unnotarized Mac build. If the operating system blocks launch, check that the ZIP came from the [release page](https://github.com/FBruunA/LaGnome/releases/tag/v0.5.0-preview.1). Leave system protections enabled. You can also [build from source](../REFERENCE.md#native-builds).
 
 ## Change a whole flower in one edit
 
-1. Choose **Open** in LaGnome and select **Blue-Garden.loom** from the extracted folder. A [fresh copy](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/Blue-Garden.loom) is always available. The original shows **6,069 stitches**, **6 spools** and **5 stops**.
+1. Choose **Open** in LaGnome and select **Blue-Garden.loom** from the extracted folder. A [fresh copy](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/Blue-Garden.loom) is always available. The original shows **6,069 stitches**, **6 spools** and **5 stops**.
 2. Open **Zones**. A *zone* is one connected patch of color. Click the **Blue** swatch with the number **8**. All eight petals of the middle flower share the Wave pattern.
 3. Choose **Zigzag** and click **Preview stitches**. The side flowers keep their curved rows. The new total should be **5,708 stitches** on the unmodified example.
 4. Choose **Undo** to get Wave back. Try **Select multiple** with Blue and Aquamarine to change all three flowers together. You can also click an individual petal to add or remove it from this selection.
@@ -31,9 +31,18 @@ This preview has an unsigned Windows build and an unnotarized Mac build. If the 
 1. **Open** a simple image. A flat logo with clear edges is easier to start with than a photo. PNG, JPEG, SVG, WebP, HEIC and TIFF are among the [supported formats](../REFERENCE.md#input-and-project-limits). Keep the original artwork.
 2. In **Setup**, select the hoop that you plan to attach. LaGnome models **A** at 126 × 110 mm, **B** at 140 × 200 mm and **C** at 50 × 50 mm. Check your actual hoop template and leave clearance. [Hoop A measurements vary by reference](../MACHINE.md#choose-a-hoop).
 3. Choose **Auto** for an initial preview or a profile like **Balanced woven** for woven fabric. **Bold logo** gives a denser starting point. Use **Prepare** to position the design. **Fit to hoop** enlarges it, so check the final size in millimeters.
-4. Check **Remove background** before editing individual areas. Open **Trace → Skip areas** and click anything you want to leave unstitched. Click again to restore it. **Trace smoothing** rounds edges across the design. Reduce it if small lettering loses its corners.
+4. Check **Remove background** before editing individual areas. Open **Trace → Quick skip** and click anything you want to leave unstitched. Click again to restore it. **Trace smoothing** rounds edges across the design. Reduce it if small lettering loses its corners.
 5. Choose a **Fill pattern** for the design in **Setup**, then use **Zones** for exceptions. Use **Fill** or **Fill + outline** to see a pattern inside each shape. **Outline** and **Bean** sew edges only.
 6. Click **Save project** and give the file a new name. Reopen this **.loom** file whenever you want to continue editing.
+
+### Clean up a trace
+
+1. **Reduce clutter first.** Open **Trace → Simplify trace**. Compare the picture and area count before and after. Try **Balanced** and **Bold**, or lower **Max colors** to group similar shades. Check lettering and eyes before choosing **Apply trace**. Retracing can reset area edits and pauses. Review the warning or use **Undo**. To keep your current trace, select the small areas at the bottom of the dialog and choose **Skip** instead.
+2. **Choose what sews.** Use **Original** to compare the picture with the trace. Choose one shape, a whole color or **Select multiple**. Select again to deselect. **Skip** leaves an area bare, **Keep** restores it and **Keep only** skips everything outside the selection. Dashed areas are skipped. **Background → Keep** restores the detected paper. Transparent pixels stay empty.
+3. **Correct a color.** For example, choose all blue petals, open **Change color** and pick one spool. Clear the selection and choose a single petal to give it a different thread. **Use layer color** restores its link to Threads. Turn off **Single thread** before editing individual colors.
+4. **Add a black edge.** Turn on **Setup → Black outline** for the whole design, or select specific areas in **Trace** and turn on **Black outline** there. The final black stitch follows the outside and holes of the combined selection. Check the last spool and any extra stop in Preview. Start with **Fill** to avoid doubling up existing outlines.
+
+Older projects keep their original trace. To try the new tracing on an older project, save a copy and use **Trace → Retrace with improved colors**. Open projects using the new features with LaGnome 0.5 or later.
 
 ### Patterns and density
 
@@ -81,4 +90,4 @@ For your first physical test, start with two simple shapes in different colors a
 | Export is unavailable | Open **Check design**. Simplify the design, increase row spacing or reduce the number of sections. [File limits](../MACHINE.md#export-limits) include jumps and pauses. |
 | The machine cannot find a file | Check the USB size, the **Embf5/MyDesign** folder and the **.JEF** extension. Keep your **.loom** project on the computer. |
 
-Open **Janome 350E guide** in the toolbar or press **F1** for searchable help, including thread breaks, stabilizer and puckering. The [offline guide](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-350E-Guide.html) can also be saved to another device.
+Open **Janome 350E guide** in the toolbar or press **F1** for searchable help, including thread breaks, stabilizer and puckering. The [offline guide](https://github.com/FBruunA/LaGnome/releases/download/v0.5.0-preview.1/LaGnome-350E-Guide.html) can also be saved to another device.

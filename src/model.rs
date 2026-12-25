@@ -72,6 +72,14 @@ pub struct Settings {
     pub mode: String,     // fill, outline, both, bean
     pub pattern: String,
     pub zones: Vec<Zone>,
+    /// Retain the original mask for projects saved before precise tracing.
+    pub precise_trace: bool,
+    /// Connected components of the automatically removed backdrop to stitch.
+    pub keep_background: Vec<usize>,
+    pub area_threads: Vec<AreaThread>,
+    /// A final running stitch on the union of kept areas, or just the selection.
+    pub black_outline: bool,
+    pub outline_areas: Vec<[usize; 2]>,
     pub spacing: f64, // mm
     pub length: f64,  // mm
     pub angle: f64,   // degrees
@@ -81,6 +89,15 @@ pub struct Settings {
     pub order: Vec<Layer>, // empty means use automatic. otherwise order by source index
     pub marks: Vec<usize>, // 1-based sewn stitch indices for additional stop points
     pub exclude: Vec<[usize; 2]>, // [source index, connected region index] for skipped areas
+}
+
+/// A thread assignment follows its connected component, independent of
+/// pattern edits, source-layer ordering and the chosen sewing route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AreaThread {
+    pub source: usize,
+    pub region: usize,
+    pub thread: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -115,6 +132,11 @@ impl Default for Settings {
             mode: "both".into(),
             pattern: "tatami".into(),
             zones: vec![],
+            precise_trace: false,
+            keep_background: vec![],
+            area_threads: vec![],
+            black_outline: false,
+            outline_areas: vec![],
             spacing: 0.45,
             length: 3.0,
             angle: 0.,
@@ -130,6 +152,10 @@ impl Default for Settings {
 #[derive(Debug, Clone, Serialize)]
 pub struct Shape {
     pub source: usize,
+    /// Source ID of the layer sewing this area. A new standalone spool has no source layer.
+    pub layer: Option<usize>,
+    pub background: bool,
+    pub rgb: [u8; 3],
     pub region: usize,
     pub thread: u8,
     pub excluded: bool,

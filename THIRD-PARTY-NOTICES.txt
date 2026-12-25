@@ -1,4 +1,4 @@
-LaGnome 0.4.0
+LaGnome 0.5.0
 Third-party components for the macOS and Windows builds
 
 See MACHINE.md for the pyembroidery palette notice. The Windows build also includes the Microsoft WebView2 Loader.
