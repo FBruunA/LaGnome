@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>LaGnome</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">
+      <img src="gnome.png" id="mascot" alt="" draggable="false">LaGnome
+    </div>
+    <div class="divider"></div>
+    <button id="open" class="button" title="Open image or project" data-icon="folder">Open</button>
+    <button id="save" class="button" title="Save project" data-icon="save">Save<span class="wide"> project</span></button>
+    <div class="divider"></div>
+    <button id="undo" data-icon="undo" title="Undo" disabled></button>
+    <button id="redo" data-icon="redo" title="Redo" disabled></button>
+    <div class="document"><span id="filename">Loading…</span><span class="badge" id="sample" hidden>Sample</span></div>
+    <button id="help" data-icon="help" title="Quick tips, shortcuts and sample designs (?)"></button>
+    <div class="divider"></div>
+    <button class="machine" id="guide" data-icon="machine" title="Open the Janome 350E machine guide (F1)"><span><span class="wide">Janome </span>350E guide</span></button>
+    <button class="button outline" id="slice" data-icon="layers">Slice</button>
+    <button class="primary button" id="export" data-icon="download" disabled>Export JEF</button>
+  </header>
+
+  <div id="startupError" class="notice" role="alert" hidden>
+    <span id="openReason"></span><button class="outline" id="retry">Retry</button>
+    <button class="outline" id="another">Open another</button><button id="dismissFailure" data-icon="close" title="Dismiss"></button>
+  </div>
+  <main>
+    <section class="workspace" aria-label="Embroidery preview">
+      <div id="viewport">
+        <canvas id="canvas" aria-label="Design centered on embroidery hoop. Drag the design to place it. Scroll to zoom."></canvas>
+        <div class="floating viewmode segments" id="viewmode">
+          <button data-view="artwork" data-icon="image" title="Arrange the source image (1)">Prepare</button>
+          <button data-view="trace" data-icon="trace" title="Choose areas to stitch (3)">Trace</button>
+          <button data-view="stitches" class="active" data-icon="needle" title="Inspect the stitch plan (2)">Preview</button>
+        </div>
+        <div id="traceTools" class="floating" hidden>
+          <button id="skipAreas" aria-pressed="true" data-icon="hide" title="Click areas to skip or restore them">Skip areas</button>
+          <button id="editZone" aria-pressed="false" data-icon="controls" title="Click an area and customize its stitches">Edit zone</button>
+          <div class="divider"></div>
+          <button id="includeAll">Reset</button><button id="svg" data-icon="download">Save SVG</button>
+        </div>
+        <div class="floating toggles">
+          <button id="pan" aria-pressed="false" title="Pan view (or hold Shift while dragging)" aria-label="Pan view"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7c0 4-2 7-6 7h-2c-2 0-3.5-1-5-3l-4-6a1.6 1.6 0 0 1 2.5-2l2.5 2z"/></svg></button>
+          <button id="grid" data-icon="grid" title="Millimeter grid (G)" aria-pressed="true"></button>
+          <button id="jumps" data-icon="jump" title="Show jump stitches (J)" aria-pressed="false"></button>
+        </div>
+        <div class="floating zoom">
+          <button id="zoomOut" data-icon="minus" title="Zoom out (−)"></button>
+          <button id="zoomText" title="Reset zoom (0)">100%</button>
+          <button id="zoomIn" data-icon="plus" title="Zoom in (+)"></button>
+          <div class="divider"></div>
+          <button id="home" data-icon="fit" title="Fit hoop in view (0)"></button>
+        </div>
+        <div id="dimensions"></div>
+        <div id="toast" role="status" hidden></div>
+        <div id="working" class="floating" role="status" hidden><span class="spinner"></span>Digitizing…</div>
+      </div>
+      <section class="player" aria-label="Stitch simulation">
+        <div class="controls">
+          <button id="previous" data-icon="previous" title="Previous section"></button>
+          <button id="play" data-icon="play" title="Play stitches (Space)"></button>
+          <button id="next" data-icon="next" title="Next section"></button>
+          <div id="scrubber">
+            <div id="track"></div><div id="pins"></div>
+            <input id="seek" type="range" min="0" max="1" value="1" step="1" aria-label="Stitch position">
+          </div>
+          <div id="counter">
+            <label class="stitchField" title="Go to stitch · Enter a count and press Enter">
+              <span id="position" aria-hidden="true">0</span>
+              <input id="goToStitch" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                aria-label="Go to stitch" aria-describedby="playheadInfo" value="0" disabled>
+            </label>
+            <span class="slash">/</span><span id="total">0</span>
+          </div>
+          <button id="mark" data-icon="pin" title="Add a stop at this stitch (P)" aria-describedby="playheadInfo pinCount" disabled>Pause here</button>
+          <label class="select speed">
+            <select id="speed" title="Playback speed" aria-label="Playback speed">
+              <option value="50">0.1×</option><option value="250">0.5×</option>
+              <option value="500" selected>1×</option><option value="1500">3×</option><option value="5000">10×</option>
+            </select>
+          </label>
+        </div>
+        <div class="playheadDetails">
+          <span id="playheadInfo" role="status"></span>
+          <span id="pinCount" title="Pinned pauses in this design">0 pinned</span>
+        </div>
+        <footer class="stats">
+          <span data-icon="needle"><b id="stitches">—</b> stitches</span>
+          <span data-icon="spool"><b id="threads">—</b> <span id="threadLabel">spools</span></span>
+          <span data-icon="pause"><b id="stops">—</b> <span id="stopLabel">stops</span></span>
+          <span class="meter" data-icon="ruler" title="Approximate length of stitched lines, excluding jumps and bobbin thread"><b id="metres">—</b> m</span>
+          <button id="status" title="View design checks"></button>
+        </footer>
+      </section>
+    </section>
+
+    <aside aria-label="Design controls">
+      <nav class="tabs">
+        <button data-panel="setup" class="active" data-icon="controls">Setup</button>
+        <button id="zones" aria-keyshortcuts="4" data-panel="zonePanel" data-icon="trace" title="Edit one area or all areas of a color (4)">Zones</button>
+        <button data-panel="sequence" data-icon="layers">Threads<span class="count" id="layerCount">0 layers</span></button>
+      </nav>
+      <div class="notice" id="revisionNotice" hidden><span id="revisionText" role="status"></span><button class="text" id="revisionUndo">Undo</button><button id="revisionClose" data-icon="close" title="Dismiss"></button></div>
+      <div class="panel" id="setup">
+        <section id="profiles">
+          <div class="row">
+            <label for="profile">Profile</label>
+            <span class="select">
+              <select id="profile" title="Each profile is a starting point. Check your fabric and test on scraps.">
+                <option value="auto">Auto</option>
+                <option value="woven">Balanced woven</option>
+                <option value="light">Lightweight fabric</option>
+                <option value="knit">Stretch knit</option>
+                <option value="towel">Toweling</option>
+                <option value="logo">Bold logo</option>
+                <option value="outline">Outline art</option>
+                <option value="custom" disabled>Custom</option>
+              </select>
+            </span>
+          </div>
+          <p id="profileHint" aria-live="polite"></p>
+          <p id="profileZones" hidden></p>
+          <button class="text" id="adoptProfile" hidden title="Keep each pattern and let Setup set its spacing, stitch type, underlay, length and angle">Use profile for all patterns</button>
+          <div class="quickOptions">
+          <label class="row check" title="Keep detail from every enabled color and stitch it with one thread. Use Max colors 1 for a silhouette.">Single thread <input type="checkbox" id="single"></label>
+          <label class="row check" title="Exclude a uniform background from the edge of your image">Remove background <input type="checkbox" id="background"></label> 
+          </div>
+          <button id="singleChoice" class="outline" hidden></button>
+          <p id="monoNote" hidden>Turn off Single thread to restore your multicolor setup.</p>
+        </section>
+        <section>
+          <div class="heading"><h2>Hoop size</h2><span class="hint">mm</span></div>
+          <div id="hoops">
+            <button data-hoop="A" title="Standard A · 126 × 110 mm"><i></i><b>A</b><span>126 × 110</span></button>
+            <button data-hoop="B" title="Large hoop · 140 × 200 mm"><i></i><b>B</b><span>140 × 200</span></button>
+            <button data-hoop="C" title="Free-arm hoop · 50 × 50 mm"><i></i><b>C</b><span>50 × 50</span></button>
+          </div>
+        </section>
+        <section>
+          <div class="heading"><h2>Size &amp; placement</h2><button class="text" id="maximize" data-icon="expand" title="Enlarge to fit with a 2 mm margin">Fit to hoop</button></div>
+          <div class="pair">
+            <label class="number" title="Design width"><span>W</span><input id="width" aria-label="Width in mm" type="number" min="0.1" max="200" step="0.1"><small>mm</small></label>
+            <span data-icon="link" title="Aspect ratio locked"></span>
+            <label class="number" title="Design height"><span>H</span><input id="height" aria-label="Height in mm" type="number" min="0.1" max="200" step="0.1"><small>mm</small></label>
+          </div>
+          <div class="placement">
+            <label class="number" title="Horizontal offset from center in mm"><span>X</span><input id="x" aria-label="Horizontal offset in mm" type="number" min="-100" max="100" step="0.1"></label>
+            <label class="number" title="Vertical offset from center in mm"><span>Y</span><input id="y" aria-label="Vertical offset in mm" type="number" min="-100" max="100" step="0.1"></label>
+            <button id="center" class="outline" data-icon="center" title="Center in hoop"></button>
+            <button id="rotate" class="outline" data-icon="rotate" title="Rotate right 90° (R)"></button>
+            <button id="mirror" class="outline" data-icon="mirror" title="Mirror original horizontally (M)"></button>
+          </div>
+          <p role="status" id="placementNote" hidden></p>
+        </section>
+        <section>
+          <div class="heading"><h2>Digitizing</h2><button id="reset" class="text" title="Reset digitizing settings and thread overrides">Reset</button></div>
+          <div class="segments" id="modes">
+            <button data-mode="fill">Fill</button>
+            <button data-mode="outline">Outline</button>
+            <button data-mode="both">Fill + outline</button>
+            <button data-mode="bean" title="Reinforced outline with three passes">Bean</button>
+          </div>
+          <div class="row patternLine">
+            <label for="pattern">Fill pattern</label>
+            <span class="select"><select id="pattern" aria-describedby="patternHint" title="Set the fill for areas that follow the Setup pattern">
+              <option value="tatami">Tatami</option><option value="wave">Wave</option>
+              <option value="crosshatch">Crosshatch</option><option value="zigzag">Zigzag</option>
+              <option value="scallop">Scallop</option><option value="honeycomb">Honeycomb</option>
+              <option value="diamond">Diamond</option><option value="ripple">Ripple</option>
+            </select></span>
+            <button id="zoneLink" class="text" data-icon="trace" title="Set patterns by area or color">Zones</button>
+          </div>
+          <div class="motif" id="patternHint" hidden></div>
+          <label class="row smoothRow" title="Smooth the traced edges across the whole design. Use 0% for the original pixel contours.">
+            Trace smoothing
+            <input id="smoothing" data-smoothing type="range" min="0" max="100" step="1" value="65" aria-label="Trace smoothing">
+            <output for="smoothing" id="smoothingValue">65%</output>
+          </label>
+          <div class="row">
+            <label for="colors" title="Reducing or increasing colors resets thread overrides.">Max colors</label>
+            <div class="stepper">
+              <button data-adjust="-1" data-target="colors" data-icon="minus" title="Fewer colors"></button>
+              <input id="colors" type="number" min="1" max="12" step="1">
+              <button data-adjust="1" data-target="colors" data-icon="plus" title="More colors"></button>
+            </div>
+          </div>
+          <button id="swatches" title="Edit colors and stops"></button>
+
+        </section>
+        <section id="expert">
+          <details id="advanced">
+            <summary>Advanced settings<span data-icon="down"></span></summary>
+            <p>These are starting points. Test on a scrap of your project fabric.</p>
+          <label class="row" title="Discard small isolated details below this area (side length squared).">Detail cleanup
+            <span class="number"><input id="cleanup" type="number" min="0" max="3" step="0.1"><small>mm</small></span>
+          </label>
+          <label class="row" id="spacingRow" title="Distance between fill rows. Smaller values make denser embroidery."><span id="spacingLabel">Row spacing</span>
+            <span class="number"><input id="spacing" type="number" min="0.3" max="1.5" step="0.01"><small>mm</small></span>
+          </label>
+          <p id="spacingExplain" hidden></p>
+          <label class="row" title="Target length between needle drops. Short stitches preserve smaller shapes.">Stitch length
+            <span class="number"><input id="length" type="number" min="1" max="5" step="0.1"><small>mm</small></span>
+          </label>
+          <label class="row" id="angleRow" title="Direction of fill rows in degrees"><span id="angleLabel">Fill angle</span>
+            <span class="number"><input id="angle" type="number" min="0" max="180" step="1"><small>deg</small></span>
+          </label>
+          <label class="row check" id="underlayRow" title="Sew a foundation below filled areas.">Underlay <input type="checkbox" id="underlay"></label>
+          </details>
+        </section>
+      </div>
+
+      <div class="panel" id="zonePanel" hidden>
+        <section class="zoneTop">
+          <div class="heading"><h2>Choose areas</h2><button class="text" id="doneZones" data-icon="check">Done</button></div>
+          <p id="zoneInstruction">Click a shape or choose a color to select all its active areas.</p>
+          <div id="groupChoice" class="segments" hidden><button data-group="source">Original colors</button><button data-group="thread">Assigned spools</button></div>
+          <div id="zoneColors" role="group" aria-label="Select by original color"></div>
+          <div class="row selectionBar">
+            <label class="check" title="Add or remove areas and colors. You can also use Ctrl or Command while clicking.">Select multiple <input type="checkbox" id="multiPick"></label>
+            <button id="allShapes" class="text">All areas</button><button id="noShapes" class="text">Clear</button>
+          </div>
+          <details id="zoneList">
+            <summary>Find individual areas <span id="regionCount"></span></summary>
+            <input id="zoneSearch" type="search" placeholder="Search color, number, pattern or skipped" aria-label="Search areas" autocomplete="off">
+            <p class="listHint">↑ ↓ to browse · Enter to select · Space to skip</p>
+            <div class="regionNav"><button id="regionPrev" aria-label="Previous areas">‹</button><span id="regionPage" role="status"></span><button id="regionNext" aria-label="Next areas">›</button></div>
+            <div id="areaRows" aria-label="Areas" role="group"></div>
+            <button class="text" id="selectMatches">Select matches</button>
+          </details>
+          <div class="zoneActions">
+            <button class="outline" id="chooseZone" data-icon="trace">Trace</button>
+            <button class="outline" id="previewZone" data-icon="needle">Preview stitches</button>
+          </div>
+        </section>
+        <section id="zoneSelection" hidden>
+          <div class="heading"><h2 id="zoneTitle" aria-live="polite"></h2><button id="zoneReset" class="text" title="Return selected areas to Setup">Reset selection</button></div>
+          <p id="zoneMeasures"></p>
+          <div class="selectionActions"><button id="sameColor" class="text">Select this color</button><button id="skipZone" class="text" data-icon="hide">Skip</button><button id="restoreZone" class="text" hidden>Restore</button></div>
+          <div id="zoneInputs">
+            <label class="row">Stitch type<span class="select"><select id="zoneMode">
+              <option value="fill">Fill</option><option value="both">Fill + outline</option>
+              <option value="outline">Outline</option><option value="bean">Bean · triple outline</option>
+            </select></span></label>
+            <label class="row" data-zone-fill>Fill pattern<span class="select"><select id="zonePattern" aria-describedby="zonePatternHint"></select></span></label>
+            <div class="motif" id="zonePatternHint" hidden></div>
+            <div id="patternTiles" aria-label="Choose a fill for the selected areas" role="group"></div>
+            <p id="inheritance"></p>
+            <label class="row" data-zone-fill><span id="zoneSpacingLabel">Row spacing</span>
+              <span class="number"><input id="zoneSpacing" type="number" min="0.3" max="1.5" step="0.01"><small>mm</small></span>
+            </label>
+            <p id="zoneSpacingExplain" hidden></p>
+            <label class="row">Stitch length
+              <span class="number"><input id="zoneLength" type="number" min="1" max="5" step="0.1"><small>mm</small></span>
+            </label>
+            <label class="row" data-zone-fill><span id="zoneAngleLabel">Fill angle</span>
+              <span class="number"><input id="zoneAngle" type="number" min="0" max="180" step="1"><small>deg</small></span>
+            </label>
+            <label class="row check" data-zone-fill>Underlay <input type="checkbox" id="zoneUnderlay"></label>
+            <div class="zoneActions">
+              <button id="lockRecipe" class="outline" title="Keep each current setting when Setup changes">Lock all settings</button>
+              <button id="linkProfile" class="outline" title="Keep the motif and use Setup for everything else">Use profile</button>
+            </div>
+            <button class="outline" id="applyLayer" title="Copy only the current pattern, preserving other settings">Copy pattern to color</button>
+          </div>
+        </section>
+        <section class="notes">
+          <div class="heading"><h2 id="zoneCount">Custom zones</h2><button class="text" id="clearZones">Reset all zones</button></div>
+          <p>Gold edges show local settings. Each edit affects just the field you change. Use profile keeps your selected pattern and links the other settings to Setup.</p>
+          <label class="row smoothRow" title="Global smoothing affects every zone. It preserves skipped areas and custom styles.">
+            Trace smoothing
+            <input id="globalSmoothing" data-smoothing type="range" min="0" max="100" step="1" value="65" aria-label="Trace smoothing for the whole design">
+            <output for="globalSmoothing" id="globalSmoothingValue">65%</output>
+          </label>
+          <button class="text" id="zoneGuide" data-icon="help">350E guide</button>
+        </section>
+      </div>
+      <div class="panel" id="sequence" hidden>
+        <section>
+          <div class="heading"><h2>Thread sequence</h2><button class="text" id="auto">Reset to auto</button></div>
+          <div class="summary" id="sequenceSummary"></div>
+          <p>Drag a layer or use its arrows to reorder. Select a spool to change thread.</p>
+          <div id="layers"></div>
+        </section>
+        <section class="notes">
+          <h2>Custom stops</h2>
+          <p>Each thread change adds a stop. Empty and skipped layers do not sew. Consecutive layers with the same spool sew together unless you add a stop.</p>
+          <p>Use a layer’s pause button for up to three evenly spaced pauses. For an exact pause, type the stitch count beside the slider, press Enter and choose <b>Pause here</b>.</p>
+          <p>Return to a pinned stitch and choose <b>Unpin</b> to remove its pause. Edits that change stitch positions clear pins.</p>
+          <p>Same-thread pauses are experimental on the 350E. A placeholder color may appear. Keep the same thread and test on scraps.</p>
+        </section>
+      </div>
+      <button id="issue" hidden></button>
+    </aside>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="modalHeading">
+    <header class="heading"><h2 id="modalHeading"></h2><button id="close" data-icon="close" title="Close (Esc)"></button></header>
+    <div id="modalBody"></div>
+  </dialog>
+  <div id="overlay" role="status" tabindex="-1" hidden><div class="floating"><span class="spinner"></span><span id="operation"></span></div></div>
+  <script src="app.js"></script>
+</body>
+</html>

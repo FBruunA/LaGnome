@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>LaGnome · Janome 350E field guide</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body {margin:0;background:#f4f4ed}</style></head>
+<body>
+<!-- guide-start -->
+<style>
+#book, #book * {box-sizing:border-box}
+#book {display:flex;margin:auto;max-width:1180px;background:#fff;height:100vh;overflow:hidden;font:15px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;color:#253835;user-select:text;letter-spacing:normal}
+#book .side{background:#f7f7f1;border-right:1px solid #e4e6df;width:230px;padding:24px 16px;flex-shrink:0;overflow:auto}
+#book .identity{display:flex;align-items:center;font-size:21px;font-weight:750;color:#164e48;gap:8px;letter-spacing:-.7px}
+#book .identity img{width:53px;height:53px}
+#book small{color:#5c716e;display:block;font-size:13px;margin:6px 8px 22px}
+#book button{display:block;width:100%;margin:4px 0;font:inherit;font-size:14px;cursor:pointer;background:transparent;text-align:left;border:none;color:#354b47;padding:10px 11px;border-radius:8px;min-height:36px;height:auto;white-space:normal}
+#book button:hover{background:#ecefe8}
+#book button[aria-current=true]{font-weight:650;color:white;background:#066c61}
+#book #closeBook{color:#a6361b;font-weight:650;border:1px solid #d5dad4;text-align:center;margin-top:22px}
+#book .reading{flex:1;overflow:auto;min-width:0;min-height:0;padding:0 6% 48px;overflow-anchor:none}
+#book h1{font-size:30px;font-weight:730;line-height:1.13;color:#172c30;margin:0 0 16px;letter-spacing:-.9px}
+#book h2{color:#ae3e24;text-transform:uppercase;letter-spacing:1.3px;font-size:12px;margin:0 0 12px}
+#book h3{margin:21px 0 4px;color:#0b5b54;font-size:16px}
+#book section{display:block;position:static;background:white;padding:32px 0 24px;border-bottom:1px solid #dee4de}
+#book a{color:#05675e;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+#book p{margin:7px 0 13px}
+#book ol{padding:0 0 0 22px}
+#book li{margin:0 0 12px;padding-left:4px}
+#book li::marker{font-weight:bold;color:#0a7065}
+#book .tip{border-left:4px solid #e6a51a;background:#fff7e2;padding:12px 16px;margin:20px 0 0;border-radius:0 8px 8px 0}
+#book table{width:100%;margin:16px 0;border-collapse:collapse;font-size:14px;text-align:left;line-height:1.38}
+#book td,#book th{padding:11px 9px;border-bottom:1px solid #dfe4df;vertical-align:top}
+#book th{background:#edf5f2;color:#09574e;font-size:13px;text-align:left}
+#book td:first-child{width:27%;font-weight:630}
+#book code{color:#045a51;background:#e8f4ef;padding:2px 6px;border-radius:4px;font-size:14px;overflow-wrap:anywhere}
+#book .guideFilter,#book .guideIndex{display:flex;align-items:center;gap:8px}
+#book #manualSearch,#book #guideChapter{flex:1;min-width:0;width:100%;border:1px solid #c7d4ce;border-radius:7px;font:inherit;font-size:14px;padding:0 10px;color:#243434;background:white;height:38px;outline-offset:3px}
+#book #clearGuide{width:auto;margin:0;padding:6px;color:#066c61;font-weight:650}
+#book .guideIndex{margin:8px 0 14px}
+#book #guideMatches{font-size:13px;color:#465e58}
+#book #guideChapter{display:none;appearance:auto;color:#09574e;font-weight:650}
+#book #noGuide{margin-top:32px}
+#book [hidden]{display:none!important}
+#manual{position:fixed;inset:0;border:0;margin:auto;padding:0;width:min(1040px,96vw);height:min(830px,94vh);max-height:94vh;max-width:96vw;box-shadow:0 15px 70px #11252440;border-radius:14px;overflow:hidden}
+#manual::backdrop{background:#0b25275c}
+#manual #book{height:100%}
+@media screen{
+  /* Even a short last answer can be brought to the top of the reading area. */
+  #book section[data-last]{min-height:var(--chapter-height,0);border:0}
+}
+@media screen and (max-width:720px){
+  #book{display:block;height:auto;min-height:100vh;overflow:visible}
+  #book .side{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;width:100%;padding:10px 14px;border:0;border-bottom:1px solid #d5dad4;overflow:visible}
+  #book .identity{font-size:17px}
+  #book .identity img{width:34px;height:34px}
+  #book .side small,#book .side nav{display:none}
+  #book #closeBook{grid-area:1/2;width:auto;margin:0;padding:6px 10px}
+  #book .guideFilter,#book .guideIndex{grid-column:1/-1;margin:0}
+  #book #guideChapter{display:block}
+  #book #manualSearch,#book #guideChapter{font-size:16px;height:40px}
+  #book .reading{overflow:visible;padding-inline:5%;overflow-wrap:anywhere}
+  #book h1{font-size:26px}
+  #book section{padding-top:22px}
+  #book th,#book td{padding:9px 5px}
+  #manual #book{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  #manual #book .reading{overflow:auto}
+}
+@media print{#book,#book .reading{display:block;overflow:visible;height:auto;font-size:11pt;padding:0}#book .side,#book #noGuide{display:none}#book article,#book tr,#book .tip,#book li{break-inside:avoid}#book h1,#book h2,#book h3{break-after:avoid} #book section[hidden],#book article[hidden]{display:block!important}#book section{break-before:page;border:0;padding:0}#book section:first-of-type{break-before:auto}}
+</style>
+<div id="book">
+<div class="side">
+<div class="identity"><img alt="" src="gnome.png">LaGnome</div>
+<small>Janome Memory Craft 350E</small>
+<div class="guideFilter">
+<input type="search" id="manualSearch" placeholder="Search the guide" aria-label="Search the guide">
+<button id="clearGuide" hidden>Clear</button>
+</div>
+<div class="guideIndex">
+<select id="guideChapter" aria-label="Choose a chapter"></select>
+<span id="guideMatches" role="status"></span>
+</div>
+<nav aria-label="Guide chapters">
+<button data-go="ch-first">Your first design</button>
+<button data-go="ch-profiles">Fabric &amp; profiles</button>
+<button data-go="ch-design">Trace &amp; stitch types</button>
+<button data-go="ch-threads">Threads &amp; stops</button>
+<button data-go="ch-transfer">USB transfer</button>
+<button data-go="ch-sew">At the machine</button>
+<button data-go="ch-fix">Troubleshooting</button>
+<button data-go="ch-refs">Limits &amp; references</button>
+</nav>
+<button id="closeBook">Print guide</button>
+</div>
+<div class="reading" tabindex="0">
+<p id="noGuide" hidden>No matches. Try “USB”, “thread”, “fabric” or “needle”, or choose <b>Clear</b> to see every chapter.</p>
+<section id="ch-first">
+<h2>01 &nbsp; / &nbsp; Start here</h2>
+<h1>Your first design on the 350E</h1>
+<p>Start with a simple graphic, two or three solid colors and a scrap of your project fabric. Keep the original image and save a <b>.loom</b> project for later changes.</p>
+<ol>
+<li><b>Open</b> an image or drop it onto the hoop. LaGnome centers it, suggests background removal for flat artwork, traces the shapes and assigns thread colors.</li>
+<li>Choose your actual <b>hoop</b> and a <b>profile</b> in Setup. Leave the other settings alone for your first test. Use <b>Fit to hoop</b> to leave about 2 mm on the tightest sides.</li>
+<li>In <b>Trace</b>, choose <b>Skip areas</b> and click an unwanted patch to exclude it. Click again to restore it. You can also find small patches in the <b>Zones</b> list. Check the spaces inside letters and the background.</li>
+<li>Choose <b>Slice</b> to refresh Preview. Play the stitch path and check <b>Threads</b> for the spool order. Different colors automatically create stops.</li>
+<li><b>Export JEF</b>, copy it to the USB folder below, and run <b>Trace on the machine</b> before a test sew-out.</li>
+</ol>
+<table><tr><th>Hoop</th><th>Sewing area</th><th>Good starting use</th></tr>
+<tr><td>A · Standard</td><td>126 × 110 mm</td><td>Logos and patches</td></tr>
+<tr><td>B · Large</td><td>140 × 200 mm</td><td>Taller designs and larger lettering</td></tr>
+<tr><td>C · Free arm</td><td>50 × 50 mm</td><td>Small accents on sleeves or cuffs</td></tr></table>
+<p>The 350E menu labels the standard area A(F). LaGnome uses the rectangular A field. Check the actual hoop template. Janome also lists a 125 mm wide A accessory and a smaller spring hoop F.</p>
+</section>
+<section id="ch-profiles">
+<h2>02 &nbsp; / &nbsp; Setup</h2><h1>Choose by fabric or artwork</h1>
+<article>
+<p>These are LaGnome starting settings. The app cannot detect your fabric, needle, thread or stabilizer. Test the same combination you intend to use. Stabilizer suggestions follow Janome’s manual, page 16.</p>
+<table><tr><th>Profile</th><th>When to choose it</th><th>What changes</th></tr>
+<tr><td>Auto</td><td>First attempt with a clean image.</td><td>Fill and outline, 0.45 mm base spacing. No underlay.</td></tr>
+<tr><td>Balanced woven</td><td>Stable cotton or canvas. Try tear-away backing.</td><td>30° fill and supporting stitches.</td></tr>
+<tr><td>Lightweight fabric</td><td>Thin cloth. Try a small, open design and suitable backing.</td><td>Wider 0.60 mm spacing reduces density. Fill only.</td></tr>
+<tr><td>Stretch knit</td><td>T-shirts and knits. Try cut-away stabilizer. Avoid stretching the fabric in the hoop.</td><td>Shorter stitches, 0.52 mm base spacing and underlay.</td></tr>
+<tr><td>Toweling</td><td>Looped fabric. Try water-soluble topping over the loops and suitable backing.</td><td>Underlay and more small-detail cleanup.</td></tr>
+<tr><td>Bold logo</td><td>Solid marks on stable material.</td><td>0.40 mm base spacing for coverage. Check for stiffness.</td></tr>
+<tr><td>Outline art</td><td>Light outlines, line drawings and open designs.</td><td>Running stitches around contours, no fill.</td></tr></table></article>
+<article><h3>Combine a profile and a pattern</h3>
+<p>Choose them in either order. Try <b>Bold logo</b> with <b>Wave</b>. You get flowing rows with the profile’s 0.40 mm spacing and underlay. Switch to Lightweight fabric and the waves stay, with wider 0.60 mm spacing. Check Setup for the active combination.</p>
+<p>The profile sets stitch type, spacing, length, angle, underlay and detail cleanup. Editing stitch settings can change the label to <b>Custom</b>. A different cleanup value appears separately as adjusted. Changing the fill pattern alone keeps the profile. Outline and Bean turn off fills but remember your pattern for later.</p>
+<p>Each zone follows Setup for every setting you leave unchanged. A zone where you chose only Wave keeps Wave and takes its spacing and underlay from the new profile.</p></article>
+<article><h3>Keep your edits when changing profiles</h3>
+<p>If a new profile changes detail cleanup, LaGnome may need to trace the artwork again. Review the affected edits. Choose <b>Keep current cleanup</b> to preserve the regions, skipped areas and zone settings while applying the other profile settings. Choose <b>Retrace and reset</b> to use the new cleanup and clear those edits. <b>Cancel</b> keeps the old profile.</p>
+<p>Changing the stitch path can clear pinned pauses. Check the timeline after a profile change. <b>Undo</b> restores the previous settings and pins.</p></article>
+</section>
+<section id="ch-design">
+<h2>03 &nbsp; / &nbsp; Artwork</h2><h1>Decide where to sew</h1>
+<article><h3>Prepare, Trace and Preview</h3><p>Prepare shows the image. Trace shows the closed vector paths calculated from its pixels. Transparent areas stay open. Use <b>Skip areas</b> to exclude individual islands, or disable an entire layer in Threads. Save SVG keeps the active vector areas. Preview shows the actual stitch sequence.</p>
+<p>Artwork size includes parts you skip. Stitch extent measures the area covered by needle drops. Check the clearance to the hoop and allow for fabric movement during sewing.</p>
+<div class="tip">Start with artwork on a transparent background. Photos and gradients become simplified color regions. Busy scenes may produce short stitches and many jumps. Crop the subject or reduce the number of colors first.</div></article>
+<article><h3>Smooth stepped edges</h3><p>Zoom in on a curve in Trace. In <b>Setup → Trace smoothing</b>, start at 65%. Raise the slider for rounder curves or lower it to preserve sharp corners and small lettering. At 0% you get the original unsmoothed trace. Check the result in Preview.</p>
+<p>The slider affects the whole design. Your colors, skipped areas and zone settings stay in place. Set exact pauses afterward because smoothing changes stitch positions and clears pinned pauses. Undo restores them. Projects from 0.1 open at 0% to preserve their original stitch numbers. Save a separate copy if you still need to open the design in 0.1.</p></article>
+<article><h3>Which stitch type?</h3><p><b>Fill</b> stitches the selected pattern inside each shape. <b>Outline</b> follows its perimeter, including holes. A thick drawn line has two edges, so it can produce two runs. <b>Fill + outline</b> combines both. Adjacent colors can share an edge. Inspect small lettering and fine outlines at high zoom.</p></article>
+<article><h3>Give one region or a whole color its own pattern</h3>
+<ol>
+<li>Open <b>Zones</b>. Select a connected region in Trace or open <b>Find individual areas</b> to search by color, number, pattern or skipped state. Select a small accent there to skip or restore it.</li>
+<li>To edit just that region, keep it selected. For several patches, turn on <b>Select multiple</b>. Choose <b>Select color</b> or a color swatch to select all active areas of that source color. For example, select Blue and Sky to style both shades together. If you have changed a thread, switch between <b>Original colors</b> and <b>Assigned spools</b> to group areas by artwork or by the thread you will load.</li>
+<li>Change <b>Fill pattern</b> to Wave. Each selected zone keeps its other settings. Spacing, angle, stitch length, stitch type and underlay still follow Setup wherever you left them unchanged.</li>
+<li>Choose <b>Preview stitches</b> to check the result. Save a <b>.loom</b> project to keep your choices.</li>
+</ol>
+<p>Press <b>4</b> to search for areas. Try “Wave” to find areas with a matching pattern, or “top left” to narrow down a location. Use <b>Select all matches</b> for the whole result. The arrow keys move between entries. Enter selects the area and Space skips or restores it. Skipped areas stay out of pattern edits.</p>
+<p>Choose <b>Lock all settings</b> to keep the current values through profile changes. <b>Use profile</b> keeps the pattern and links the other settings to Setup. <b>Reset selection</b> links every setting, including the pattern, to Setup.</p>
+<p>To divide one solid shape into two zones, give its halves distinct colors in the source artwork before importing it. Use <b>Single thread</b> to sew both halves with one spool. Changing the pattern alone adds no thread change.</p></article>
+<article><h3>Compare eight fills with one spool</h3><p>Open the question mark in the toolbar and choose <b>Pattern sampler</b>. Zoom into Preview to compare each row from left to right. Each patch has its own settings. Open <b>Zones</b> to change a patch or reset it to follow Setup. Use <b>Setup → Use profile for all patterns</b> to keep the eight motifs while applying the current fabric settings.</p>
+<table><tr><th>Patch</th><th>Fill</th><th>Stitch path</th></tr>
+<tr><td>Top 1</td><td>Tatami</td><td>Straight, staggered rows for solid areas.</td></tr>
+<tr><td>Top 2</td><td>Wave</td><td>Flowing curves for leaves, hair or water.</td></tr>
+<tr><td>Top 3</td><td>Crosshatch</td><td>Open grid with lines crossing at right angles.</td></tr>
+<tr><td>Top 4</td><td>Zigzag</td><td>Angular rows with repeating peaks.</td></tr>
+<tr><td>Bottom 1</td><td>Scallop</td><td>Rows of rounded arches.</td></tr>
+<tr><td>Bottom 2</td><td>Honeycomb</td><td>Open hexagons for a light texture.</td></tr>
+<tr><td>Bottom 3</td><td>Diamond</td><td>Two sets of lines at +30° and −30° to the fill direction.</td></tr>
+<tr><td>Bottom 4</td><td>Ripple</td><td>Circles around each zone’s center, clipped at its edges.</td></tr></table>
+<p>Use <b>Fill angle</b> to rotate the pattern and <b>Base spacing</b> to adjust density. For Scallop and Honeycomb, <b>Stitch length</b> also changes the size of the arches or cells. For Ripple, spacing sets the gap between circles and the angle moves the start of each ring. Check Preview for the stitches that fit your shape.</p>
+<p><b>Bean stitch</b> reinforces an outline by sewing forward, back and forward. It puts more thread into the same line. Test on scrap before using it on delicate fabric. Save a .loom project to keep local stitch settings. An SVG only stores the shapes and colors.</p></article>
+<article><h3>One spool, two different effects</h3><p>Keep several source colors and turn on <b>Single thread</b> with <b>Outline</b> to keep interior divisions. For a solid silhouette use <b>Max colors 1</b>, remove the background, and choose <b>Fill</b>. Click the thread swatch to choose a real spool.</p></article>
+<article><h3>When to open advanced settings</h3><p><b>Base spacing</b> controls density. Each pattern uses it to calculate a target row spacing. For example, Crosshatch multiplies it by 2.7 with a minimum of 1 mm. A base of 0.40 mm gives a target of 1.08 mm in each direction. The shape determines which rows fit.</p>
+<p><b>Stitch length</b> limits the distance between needle drops along a run. <b>Underlay</b> creates supporting stitches under the top fill. <b>Angle</b> rotates the rows. Higher <b>cleanup</b> removes smaller isolated areas.</p></article>
+</section>
+<section id="ch-threads">
+<h2>04 &nbsp; / &nbsp; Single-needle embroidery</h2><h1>Plan each thread change</h1>
+<article><p>The 350E stops at each color boundary. Load the next spool yourself. LaGnome picks approximate matches from 78 Janome colors. Compare real thread in your project lighting. Choose the Janome thread brand on the machine to compare numbers.</p></article>
+<article><h3>Automatic stops</h3><p>Arrange layers in <b>Threads</b>. Empty and disabled layers contribute no stitches or stops. Consecutive layers that sew with the same spool join into one section unless you add a pause. Returning to a color after another color creates another thread change. At the boundary, <b>Finished</b> identifies the previous spool and <b>Load next</b> shows the next one.</p></article>
+<article><h3>Try a single thread</h3><p>Turn on <b>Single thread</b> to sew the enabled layers with one spool. Each layer keeps its own shapes. Turn it off to restore your multicolor palette. Check the thread order and pauses in <b>Threads</b> before exporting.</p></article>
+<article><h3>A pause without a thread change</h3><p>Use the stop control on a layer for evenly spaced pauses. For an exact pause in Preview, type the number of completed stitches in <b>Go to stitch</b> and press Enter. You can also drag the playhead and step with the arrow keys. Choose <b>Pause here</b> to stop after that stitch. Pick a point inside a section, away from the start, end and existing stops.</p>
+<p>Return to the pinned stitch and choose <b>Unpin</b>. The pin count beside the button drops by one. Moving the playhead alone leaves the pause in place. Finish layout changes before pinning pauses because changes to the stitch path can clear them.</p>
+<div class="tip"><b>Test extra pauses on scrap.</b> This feature uses a placeholder JEF color. Firmware may show another color, ignore the stop or reject the file. Keep the original spool for that section. For a critical stop, test a separate section with a distinct thread number first.</div></article>
+<article><h3>Jumps and trimming</h3><p>A jump moves between areas without a needle drop. Switch on jump lines in Preview to see where connecting thread may need trimming. The machine’s cutter setting affects section changes. A jump does not promise a cut.</p></article>
+</section>
+<section id="ch-transfer">
+<h2>05 &nbsp; / &nbsp; Computer to machine</h2><h1>Transfer with a USB stick</h1>
+<p>The MC350E reads JEF files from removable media. There is no direct computer cable workflow. Use a compatible <b>2 GB or smaller</b> USB stick or ATA card. Janome recommends keeping no more than 25 designs on it.</p>
+<ol><li>If the folders are missing, insert the stick in the 350E, open a built-in design, select Edit and save it to the stick. This creates the machine’s folders. Wait until saving has finished before removing the stick.</li>
+<li>On the computer choose <b>Export JEF</b>. Use a short name such as <code>MOTH.JEF</code>. Copy the file to the existing folder shown below.</li></ol>
+<p><code>USB → Embf5 → MyDesign → MOTH.JEF</code></p>
+<ol start="3"><li>Eject the stick, insert it into the 350E, select USB memory, open <b>MyDesign</b> and choose the design.</li>
+<li>Check the hoop, orientation, dimensions and thread sections on the display before starting.</li></ol>
+<div class="tip">Only the <b>.JEF</b> goes to the machine. Keep your <b>.loom</b> project and SVG files on the computer. Back up files before formatting any storage, since formatting erases it.</div>
+</section>
+<section id="ch-sew">
+<h2>06 &nbsp; / &nbsp; First sew-out</h2><h1>Check the hoop before sewing</h1>
+<p>Follow the MC350E instruction book for threading, the bobbin, needle changes and machine operation. Switch off before working around the needle. Unplug before cleaning. Keep fingers away from moving parts.</p>
+<ol>
+<li>Support the fabric with suitable stabilizer. Use the hoop template to align the fabric centerlines. Secure the hoop evenly, remove the template, then attach and lock the hoop as shown on pages 17–18.</li>
+<li>Leave room behind the carriage. Keep fabric, cables and objects out of its path. Never push the carriage by hand.</li>
+<li>On Ready to Sew, press <b>Trace</b>. The carriage travels around the sewing boundary without stitching. Watch for clearance and correct placement. Cancel and correct any mismatch before sewing.</li>
+<li>With the first thread loaded, lower the foot and begin. Janome describes stopping after five or six stitches to trim the starting tail. Follow page 28 for the full sequence.</li>
+<li>At a color stop, check the next spool in Threads, follow Janome’s threading procedure and resume with Start/Stop. Stay with the machine while it sews.</li>
+<li>Inspect the test piece for distortion, coverage and loose threads. After finishing use <b>Carriage store</b> before powering off.</li></ol>
+<div class="tip">LaGnome’s Trace view shows vector artwork. The 350E’s Trace key physically checks the sewing boundary. Check every new placement on the machine.</div>
+</section>
+<section id="ch-fix" data-keywords="error problem troubleshooting">
+<h2>07 &nbsp; / &nbsp; Troubleshooting</h2><h1>What went wrong?</h1>
+<article data-keywords="file missing not found showing visible recognized unreadable flash drive"><h3>The design is missing on USB</h3><p>Check for a real .JEF inside Embf5/MyDesign, the correct media tab, a short filename, and a compatible stick up to 2 GB. Try a small two-color design in a folder created by the 350E. Avoid formatting a stick that contains your only copy.</p></article>
+<article data-keywords="blocked greyed grayed out limit"><h3>Export is disabled or the file is too large</h3><p>Read the status at the bottom of Preview. Fit the design to the selected hoop. Reduce colors or extra pauses. Try larger base spacing, more cleanup, smaller dimensions or a lighter profile. Jump commands also count toward the file limit.</p></article>
+<article><h3>The background sews as a solid rectangle</h3><p>Try Remove background. In Trace choose Skip areas and click the unwanted part. If the subject disappears too, undo, turn background removal off and use a transparent source or separate colors.</p></article>
+<article data-keywords="blank missing details disappear"><h3>Details vanish or the preview is empty</h3><p>Restore excluded regions, turn layers back on, lower cleanup, enlarge the design or increase the color count. Narrow lines may need Outline. Avoid hairline features and very small text.</p></article>
+<article data-keywords="wrinkle bunch distortion uneven misaligned alignment"><h3>The fabric puckers or the outline shifts</h3><p>Stop and check the hoop attachment, fabric support, carriage clearance and thread tension against pages 13–18 and 49. Try wider base spacing and a new test sample. Change one variable at a time.</p></article>
+<article data-keywords="fray shred"><h3>Thread breaks or runs out</h3><p>Stop. Check threading, the bobbin, tension and the needle per the manual. The Stitch Back/Forward keys move ten stitches per press. Return to the interruption point before resuming. See pages 27 and 49.</p></article>
+<article data-keywords="noisy loud sound"><h3>The needle breaks, stitches skip, or there is unusual noise</h3><p>Stop sewing. Switch off before inspecting the needle. Check for obstructions, a loose hoop or a damaged needle. Unplug before cleaning the hook area. Follow pages 14, 47 and 49. Contact a Janome technician if the issue persists.</p></article>
+<article data-keywords="pause skipped incorrect"><h3>An extra stop is missing or the color looks wrong</h3><p>Check the exported order and the machine’s brand setting. Remove experimental pauses and retry a file with two distinct thread IDs. Do not rely on an untested pause for a time-critical operation.</p></article>
+</section>
+<section id="ch-refs">
+<h2>08 &nbsp; / &nbsp; Technical notes</h2><h1>Limits and references</h1>
+<p>Janome specifies 64,000 stitches. LaGnome conservatively checks 64,000 encoded points including travel, section changes and the end command. Its separate 12-section ceiling includes extra stops. The precise firmware section limit remains unconfirmed.</p>
+<p>Projects embed the processed image, up to 2,400 pixels on the longest side. SVG inputs are rasterized and traced again. Text depends on installed fonts. Convert text to curves and embed image assets for portability. Animated and multipage files use a single frame or page.</p>
+<p>The software and suggested profiles are independent of Janome. Automatic digitizing approximates the image. Physical compatibility, placement, tension and coverage require a test on your own 350E.</p>
+<h3>Official Janome documents</h3>
+<p><a href="https://www.janome.com/wp-content/uploads/2024/09/inst-book-mc350e.pdf">Memory Craft 350E instruction book</a><br>Safety and setup, pages 5–18. Controls and sewing, pages 21–28. USB and hoop selection, pages 36–39. Troubleshooting, page 49.</p>
+<p><a href="https://www.janome.com/wp-content/uploads/2024/09/transferring-designs-to-usb-stick-or-ata-card-no-software.pdf">USB and ATA transfer guide</a> · pages 1 and 11–12</p>
+<p><a href="https://www.janome.com/wp-content/uploads/2024/10/mc350e-embroidery-specs.pdf">MC350E embroidery specifications</a></p>
+<p><a href="https://www.janome.com/product/embroidery-hoop-a-125mm-x-110mm/">Standard A accessory</a> · <a href="https://www.janome.com/product/spring-hoop-f/">Spring F accessory</a></p>
+</section>
+</div>
+</div>
+<script>
+(() => {
+  const b=document.getElementById('book'), side=b.querySelector('.side'), reader=b.querySelector('.reading');
+  const chapters=[...reader.querySelectorAll('section')], buttons=[...side.querySelectorAll('[data-go]')];
+  const find=b.querySelector('#manualSearch'), end=b.querySelector('#closeBook'), dialog=b.closest('dialog');
+  const picker=b.querySelector('#guideChapter'), clear=b.querySelector('#clearGuide'), count=b.querySelector('#guideMatches');
+  const scrollHost=()=>getComputedStyle(reader).overflowY==='visible' ? window : reader;
+  let host=scrollHost(), visible=chapters, width=window.innerWidth;
+  const readingTop=()=>host===window ? side.getBoundingClientRect().bottom : reader.getBoundingClientRect().top;
+  function highlight(){
+    if(width!==window.innerWidth || (dialog && !dialog.open))return;
+    const top=readingTop()+40;
+    const current=visible.filter(c=>c.getBoundingClientRect().top<=top).at(-1)||visible[0];
+    picker.value=current?.id||'';
+    buttons.forEach(btn=>btn.setAttribute('aria-current',String(btn.dataset.go===current?.id)));
+  }
+  function goTo(id){
+    const chapter=visible.find(c=>c.id===id);
+    if(chapter)host.scrollBy(0,chapter.getBoundingClientRect().top-readingTop());
+    highlight();
+  }
+  function layout(){
+    if(dialog && !dialog.open)return;
+    const changed=width!==window.innerWidth || host!==scrollHost();
+    width=window.innerWidth;
+    host=scrollHost();
+    const height=host===window ? window.innerHeight-side.offsetHeight : reader.clientHeight;
+    reader.style.setProperty('--chapter-height',Math.max(0,height-48)+'px');
+    if(changed)goTo(picker.value);
+    else highlight();
+  }
+
+  // Keep the chapter title with each answer. A query may use both ("troubleshooting needle").
+  const forms=new Map();
+  for(const group of [
+    'break breaks breaking breakage broken broke snap snaps snapped snapping',
+    'pucker puckers puckering puckered wrinkle wrinkles wrinkling wrinkled bunch bunches bunching bunched',
+    'skip skips skipped skipping', 'fray frays frayed fraying shred shreds shredded shredding',
+    'stitch stitches stitching', 'needle needles', 'thread threads', 'error errors', 'problem problems'
+  ]){
+    const words=group.split(' ');
+    words.forEach(word=>forms.set(word,words[0]));
+  }
+  function terms(text){
+    const words=text.toLowerCase().replace(/colour/g,'color').match(/[\p{L}\d]+(?:\.\d+)?/gu)||[];
+    return words.map(word=>forms.get(word)||word);
+  }
+  const index=chapters.map((chapter,i)=>{
+    const title=[buttons[i].textContent,chapter.querySelector('h2').textContent,chapter.querySelector('h1').textContent,chapter.dataset.keywords].join(' ');
+    const articles=[...chapter.querySelectorAll('article')];
+    return (articles.length?articles:[chapter]).map(answer=>{
+      const body=[...answer.querySelectorAll('h3,p,th,td,li,.tip')].map(el=>el.textContent);
+      return {answer,words:terms([title,answer.dataset.keywords,...body].join(' '))};
+    });
+  });
+  function search(){
+    const active=!!find.value.trim();
+    const words=terms(find.value).filter(word=>!['the','is','my','keeps'].includes(word));
+    let matches=0;
+    picker.replaceChildren();
+    chapters.forEach((c,i)=>{
+      let found=0;
+      for(const entry of index[i]){
+        const hit=!active || (words.length>0 && words.every(word=>entry.words.some(term=>term.startsWith(word))));
+        entry.answer.hidden=!hit;
+        if(hit)found++;
+      }
+      matches+=found;
+      c.hidden=buttons[i].hidden=!found;
+      c.removeAttribute('data-last');
+      if(found)picker.add(new Option(buttons[i].textContent,c.id));
+    });
+    visible=chapters.filter(c=>!c.hidden);
+    visible.at(-1)?.setAttribute('data-last','');
+    count.textContent=active ? matches+(matches===1?' answer':' answers') : '';
+    clear.hidden=!active;
+    picker.hidden=!matches;
+    b.querySelector('#noGuide').hidden=!!matches;
+    scrollHost().scrollTo(0,0);
+    layout();
+  }
+  buttons.forEach(btn=>btn.onclick=()=>goTo(btn.dataset.go));
+  picker.onchange=()=>goTo(picker.value);
+  clear.onclick=()=>{find.value='';search();find.focus();};
+  find.oninput=search;
+  reader.addEventListener('scroll',highlight);
+  window.addEventListener('scroll',highlight);
+  window.addEventListener('resize',layout);
+  if(dialog){
+    end.textContent='Back to design';
+    const resetPosition=()=>{reader.scrollTop=0;};
+    end.onclick=()=>{resetPosition();dialog.close();};
+    dialog.addEventListener('cancel',resetPosition);
+    dialog.onclose=()=>document.getElementById('guide').focus();
+    b.querySelectorAll('a[href]').forEach((a,i)=>a.onclick=ev=>{ev.preventDefault(); window.ipc.postMessage(JSON.stringify({type:'reference',index:i}));});
+    window.showMachineGuide=()=>{
+      document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+      dialog.showModal();find.value='';search();find.focus();
+      // WebKit can restore the old reading position when the dialog regains focus.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>goTo('ch-first')));
+    };
+    dialog.onclick=ev=>{if(ev.target===dialog)end.click();};
+    dialog.addEventListener('keydown',ev=>ev.stopPropagation());
+  }else end.onclick=()=>window.print();
+  search();
+})();
+</script>
+<!-- guide-end -->
+</body></html>

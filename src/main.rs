@@ -1,0 +1,339 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+//! Native shell. The embedded webview has no network or disk privileges through
+//! the IPC bridge. File paths only come from native pickers, the OS or argv.
+use lagnome::embedded_html;
+use lagnome::{
+    bridge::{self, Request},
+    document::{Document, FORMATS},
+};
+use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+use serde_json::json;
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    thread,
+};
+use tao::{
+    dpi::LogicalSize,
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder},
+    window::{Window, WindowBuilder},
+};
+use wry::{WebView, WebViewBuilder};
+
+enum Action {
+    Request(Request),
+    Drop(PathBuf),
+    Opened(Arc<Document>, String),
+    Reply(String),
+    Stored(Option<PathBuf>, String),
+    StartupFailed(PathBuf, String),
+    Failed(String),
+}
+enum Job {
+    Startup(PathBuf),
+    Read(PathBuf),
+    Demo,
+    Mascot,
+    Sampler,
+    Slice(Arc<Document>, u64, Request),
+    Write(Arc<Document>, PathBuf, Request),
+}
+
+fn open_reference(index: usize) {
+    // All destinations are baked into the guide. Never launch an IPC-supplied URL.
+    let Some(url) = include_str!("../ui/guide.html")
+        .split("<a href=\"")
+        .skip(1)
+        .nth(index)
+        .and_then(|part| part.split('"').next())
+    else {
+        return;
+    };
+    if !url.starts_with("https://www.janome.com/") {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("/usr/bin/open").arg(url).spawn();
+    #[cfg(windows)]
+    if let Some(dir) = std::env::var_os("SystemRoot") {
+        let _ = std::process::Command::new(PathBuf::from(dir).join("System32/rundll32.exe"))
+            .arg("url.dll,FileProtocolHandler")
+            .arg(url)
+            .spawn();
+    }
+}
+
+fn send(web: &WebView, msg: &str) {
+    if let Err(e) = web.evaluate_script(&format!("window.receive({msg});")) {
+        eprintln!("Webview: {e}");
+    }
+}
+fn status(web: &WebView, kind: &str, message: &str) {
+    send(web, &json!({"type":kind,"message":message}).to_string());
+}
+fn title(window: &Window, doc: &Document, dirty: bool) {
+    let mark = if dirty { " *" } else { "" };
+    window.set_title(&format!(
+        "{}{mark}  ·  LaGnome {}",
+        doc.display_name(),
+        env!("CARGO_PKG_VERSION")
+    ));
+}
+fn confirm(window: &Window, dirty: bool) -> bool {
+    !dirty
+        || MessageDialog::new()
+            .set_title("Unsaved project")
+            .set_parent(window)
+            .set_description(
+                "Discard your changes? Choose No to return and save a .loom project first.",
+            )
+            .set_level(MessageLevel::Warning)
+            .set_buttons(MessageButtons::YesNo)
+            .show()
+            == MessageDialogResult::Yes
+}
+
+fn opened(doc: Document) -> Result<Action, String> {
+    let msg = bridge::image(&doc)?;
+    Ok(Action::Opened(Arc::new(doc), msg))
+}
+
+fn perform(job: Job, latest: &AtomicU64) -> Result<Option<Action>, String> {
+    let result = match job {
+        Job::Sampler => opened(Document::sampler()?)?,
+        Job::Mascot => opened(Document::mascot()?)?,
+        Job::Demo => opened(Document::sample()?)?,
+        Job::Startup(path) | Job::Read(path) => opened(Document::open(&path)?)?,
+        Job::Slice(doc, generation, Request::Slice { id, settings }) => {
+            // A slider can queue many transient previews. Skip superseded ones.
+            if latest.load(Ordering::Acquire) != generation {
+                return Ok(None);
+            }
+            let reply = bridge::preview(&doc, id, &settings);
+            if latest.load(Ordering::Acquire) != generation {
+                return Ok(None);
+            }
+            Action::Reply(reply)
+        }
+        Job::Write(doc, path, req) => {
+            let msg = bridge::write(&doc, &req, &path)?;
+            Action::Stored(matches!(req, Request::Save { .. }).then_some(path), msg)
+        }
+        _ => return Err("Invalid slice request.".into()),
+    };
+    Ok(Some(result))
+}
+
+fn main() {
+    if let Err(e) = run() {
+        MessageDialog::new()
+            .set_title("LaGnome could not start")
+            .set_level(MessageLevel::Error)
+            .set_description(format!(
+                "{e}{}",
+                if cfg!(windows) {
+                    "\nCheck that Microsoft Edge WebView2 Runtime is installed."
+                } else {
+                    ""
+                }
+            ))
+            .show();
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let event_loop = EventLoopBuilder::<Action>::with_user_event().build();
+    let mut size = LogicalSize::new(1360., 860.);
+    if let Some(mon) = event_loop.primary_monitor() {
+        let screen = mon.size().to_logical::<f64>(mon.scale_factor());
+        size.width = (screen.width - 36.).clamp(980., 1360.);
+        size.height = (screen.height - 110.).clamp(680., 860.);
+    }
+    let builder = WindowBuilder::new()
+        .with_title(concat!(
+            "LaGnome ",
+            env!("CARGO_PKG_VERSION"),
+            " · Janome 350E"
+        ))
+        .with_inner_size(size)
+        .with_min_inner_size(LogicalSize::new(980., 680.));
+    #[cfg(windows)]
+    let builder = {
+        let icon = image::load_from_memory(include_bytes!("../assets/icon.ico"))?.into_rgba8();
+        let (w, h) = icon.dimensions();
+        builder.with_window_icon(Some(tao::window::Icon::from_rgba(icon.into_raw(), w, h)?))
+    };
+    let window = builder.build(&event_loop)?;
+    let incoming = event_loop.create_proxy();
+    let drop_proxy = event_loop.create_proxy();
+    let data_dir = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("LaGnome").join("WebView"))
+    } else {
+        None
+    };
+    let mut context = wry::WebContext::new(data_dir);
+    let builder = WebViewBuilder::new_with_web_context(&mut context)
+        .with_html(embedded_html())
+        .with_accept_first_mouse(true)
+        .with_back_forward_navigation_gestures(false)
+        .with_navigation_handler(|url| url == "about:blank" || url.starts_with("data:text/html"))
+        .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+        .with_ipc_handler(move |req| {
+            let event = match serde_json::from_str::<Request>(req.body()) {
+                Ok(r) => Action::Request(r),
+                Err(e) => Action::Failed(format!("Could not read the request. {e}")),
+            };
+            let _ = incoming.send_event(event);
+        })
+        .with_drag_drop_handler(move |ev| {
+            if let wry::DragDropEvent::Drop { paths, .. } = ev
+                && let Some(p) = paths.first()
+            {
+                let _ = drop_proxy.send_event(Action::Drop(p.clone()));
+            }
+            true
+        });
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder
+            .with_browser_accelerator_keys(false)
+            .with_default_context_menus(false)
+    };
+    let web = builder.build(&window)?;
+    let output = event_loop.create_proxy();
+    let (queue, rx) = mpsc::channel::<Job>();
+    let gen_id = Arc::new(AtomicU64::new(0));
+    let latest = gen_id.clone();
+    thread::Builder::new().name("digitizer".into()).stack_size(12*1024*1024).spawn(move||{
+        for job in rx {
+            let id=match &job {Job::Slice(_,_,Request::Slice{id,..})=>Some(*id),_=>None};
+            let startup=match &job {Job::Startup(path)=>Some(path.clone()),_=>None};
+            let failed=|msg| match startup {
+                Some(path)=>Action::StartupFailed(path,msg),
+                None=>Action::Failed(msg),
+            };
+            let event=match std::panic::catch_unwind(||perform(job,&latest)){
+                Ok(Ok(Some(event)))=>event,
+                Ok(Ok(None))=>continue,
+                Ok(Err(msg))=>failed(msg),
+                Err(_)=> {
+                    let msg="Could not process this design. Try a simpler image or larger cleanup setting.";
+                    if let Some(id)=id {Action::Reply(json!({"type":"error","id":id,"message":msg}).to_string())}
+                    else {failed(msg.into())}
+                }
+            };
+            if output.send_event(event).is_err(){break;}
+        }
+    })?;
+    // Missing and unreadable files need the same recovery UI as malformed ones.
+    let mut initial = std::env::args_os().nth(1).map(PathBuf::from);
+    let mut retry: Option<PathBuf> = None;
+    let mut current: Option<Arc<Document>> = None;
+    let mut dirty = false;
+    let mut busy = false;
+    event_loop.run(move |event,_,flow| {
+        *flow=ControlFlow::Wait;
+        // The window, web context and webview must outlive the event loop.
+        let _keep=&context;
+        match event {
+            Event::WindowEvent{event:WindowEvent::CloseRequested,..} | Event::UserEvent(Action::Request(Request::Close))=>{
+                if !busy && confirm(&window,dirty){*flow=ControlFlow::Exit;}
+            }
+            Event::UserEvent(Action::Opened(doc,msg))=>{
+                // Examples leave the startup notice in place until a real file opens.
+                if !doc.demo {retry=None;}
+                title(&window,&doc,false);
+                current=Some(doc); dirty=false; busy=false; send(&web,&msg);
+            }
+            Event::UserEvent(Action::Stored(project,msg))=>{
+                if let (Some(path), Some(doc))=(project, &mut current) {
+                    let doc=Arc::make_mut(doc);
+                    doc.saved_as(&path);
+                    dirty=false;
+                    title(&window,doc,dirty);
+                }
+                busy=false; send(&web,&msg);
+            }
+            Event::UserEvent(Action::Reply(msg))=>send(&web,&msg),
+            Event::UserEvent(Action::StartupFailed(path,msg))=>{
+                send(&web,&bridge::startup_error(&path,&msg));
+                retry=Some(path);
+                // A failed retry keeps the user's current work intact.
+                busy=current.is_none();
+                if busy {let _=queue.send(Job::Demo);}
+            }
+            Event::UserEvent(Action::Failed(msg))=>{
+                busy=false; status(&web,"error",&msg);
+            }
+            Event::UserEvent(Action::Request(Request::Reference{index}))=>open_reference(index),
+            Event::UserEvent(Action::Request(Request::Dirty{value}))=>{
+                if value!=dirty && let Some(doc)=&current {title(&window,doc,value);}
+                dirty=value;
+            }
+            Event::UserEvent(Action::Request(req @ Request::Slice{..}))=>{
+                if let Some(doc)=&current{
+                    let generation=gen_id.fetch_add(1,Ordering::AcqRel)+1;
+                    let _=queue.send(Job::Slice(doc.clone(),generation,req));
+                }
+            }
+            Event::UserEvent(action) if !busy => {
+                let job=match action {
+                    Action::Request(Request::Ready)=>{
+                        send(&web,&bridge::init());
+                        initial.take().map_or(Job::Demo,Job::Startup)
+                    }
+                    Action::Request(Request::Retry)=>{
+                        let Some(path)=retry.clone() else {status(&web,"cancel","");return;};
+                        if !confirm(&window,dirty){status(&web,"cancel","");return;}
+                        Job::Startup(path)
+                    }
+                    Action::Request(Request::Open)=>{
+                        let Some(p)=FileDialog::new().set_parent(&window)
+                            .set_title("Open artwork or LaGnome project")
+                            .add_filter("Images & projects",&[FORMATS,&["loom"]].concat())
+                            .add_filter("LaGnome project",&["loom"])
+                            .add_filter("Artwork",FORMATS)
+                            .pick_file() else {status(&web,"cancel","");return;};
+                        if !confirm(&window,dirty){return;}
+                        Job::Read(p)
+                    }
+                    Action::Drop(p)=>{if !confirm(&window,dirty){return;} Job::Read(p)}
+                    Action::Request(Request::Sampler)=>{if !confirm(&window,dirty){return;} Job::Sampler}
+                    Action::Request(Request::Mascot)=>{if !confirm(&window,dirty){return;} Job::Mascot}
+                    Action::Request(Request::Demo)=>{if !confirm(&window,dirty){return;} Job::Demo}
+                    Action::Request(req)=>{
+                        let Some(doc)=&current else{return;};
+                        let (name,title,ext)=match &req {
+                            Request::Save{..}=>(doc.save_name(),"Save LaGnome project","loom"),
+                            Request::Export{..}=>(doc.machine_name(),"Export Janome embroidery","JEF"),
+                            Request::Svg{..}=>(format!("{} - trace.svg",doc.stem()),"Save traced vector","svg"),
+                            _=>return
+                        };
+                        let Some(mut p)=FileDialog::new().set_parent(&window).set_file_name(name)
+                            .set_title(title).add_filter(title,&[ext]).save_file() else {status(&web,"cancel","");return;};
+                        if p.extension().is_none(){
+                            p.set_extension(ext);
+                            if p.exists(){status(&web,"error","A file with that name already exists. Include the extension to replace it.");return;}
+                        }
+                        if !p.extension().unwrap_or_default().eq_ignore_ascii_case(ext){
+                            status(&web,"error",&format!("Please use the .{ext} extension.")); return;
+                        }
+                        Job::Write(doc.clone(),p,req)
+                    }
+                    _=>return
+                };
+                busy=true;
+                let label=match &job {Job::Startup(_)|Job::Read(_)|Job::Demo|Job::Mascot|Job::Sampler=>"Opening artwork…",Job::Write(_,_,Request::Export{..})=>"Checking and writing stitches…",_=>"Saving…"};
+                status(&web,"busy",label);
+                let _=queue.send(job);
+            }
+            _=>{}
+        }
+    })
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="600" viewBox="0 0 112 60">
+  <title>Eight fills, one thread</title>
+  <g fill="#007772">
+    <rect x="1.5" y="2" width="25" height="26" rx="4"/>
+    <rect x="29.5" y="2" width="25" height="26" rx="4"/>
+    <rect x="57.5" y="2" width="25" height="26" rx="4"/>
+    <rect x="85.5" y="2" width="25" height="26" rx="4"/>
+    <rect x="1.5" y="32" width="25" height="26" rx="4"/>
+    <rect x="29.5" y="32" width="25" height="26" rx="4"/>
+    <rect x="57.5" y="32" width="25" height="26" rx="4"/>
+    <rect x="85.5" y="32" width="25" height="26" rx="4"/>
+  </g>
+</svg>

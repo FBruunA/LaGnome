@@ -1,0 +1,84 @@
+# Your first LaGnome project
+
+[Download LaGnome](https://github.com/FBruunA/LaGnome/releases/tag/v0.4.0) · [Print these steps](LaGnome-Quick-Start.pdf) · [Machine notes](../MACHINE.md) · [Back to the project](../README.md)
+
+Start with the included flowers. You can try different stitches, watch the thread changes and undo every experiment before connecting a USB stick.
+
+## Open the app
+
+| Computer | What to do |
+| --- | --- |
+| [Windows x64](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-Windows-x64.zip) | Right-click the ZIP, choose **Extract All** and open the extracted folder. Run **LaGnome.exe**. Leave **WebView2Loader.dll** beside it. If the WebView2 runtime is missing, use [Microsoft’s Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
+| [Mac, including Intel](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-macOS-Universal.zip) | Double-click the ZIP to extract it. Open the **LaGnome** folder, then **LaGnome.app**. The app bundle requests macOS 12.3 or later. Use an up-to-date version of macOS. |
+
+This preview has an unsigned Windows build and an unnotarized Mac build. If the operating system blocks launch, check that the ZIP came from the [release page](https://github.com/FBruunA/LaGnome/releases/tag/v0.4.0). Leave system protections enabled. You can also [build from source](../REFERENCE.md#native-builds).
+
+## Change a whole flower in one edit
+
+1. Choose **Open** in LaGnome and select **Blue-Garden.loom** from the extracted folder. A [fresh copy](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/Blue-Garden.loom) is always available. The original shows **6,069 stitches**, **6 spools** and **5 stops**.
+2. Open **Zones**. A *zone* is one connected patch of color. Click the **Blue** swatch with the number **8**. All eight petals of the middle flower share the Wave pattern.
+3. Choose **Zigzag** and click **Preview stitches**. The side flowers keep their curved rows. The new total should be **5,708 stitches** on the unmodified example.
+4. Choose **Undo** to get Wave back. Try **Select multiple** with Blue and Aquamarine to change all three flowers together. You can also click an individual petal to add or remove it from this selection.
+
+![The center flower has eight blue Zigzag petals. The two outer flowers keep their Scallop pattern.](images/zigzag.png)
+
+**Can’t click a tiny area?** Press **4**, search by color, pattern or position and use the arrow keys. Press **Enter** to select the focused area. **Space** skips or restores it while the list has focus.
+
+**Only have one spool?** Switch on **Setup → Single thread** to keep the separate shapes. Turning it off restores the previous color plan. For a solid silhouette, try **Max colors → 1** instead. Changing the color count can retrace your work, so save a copy first.
+
+## Try your own picture
+
+1. **Open** a simple image. A flat logo with clear edges is easier to start with than a photo. PNG, JPEG, SVG, WebP, HEIC and TIFF are among the [supported formats](../REFERENCE.md#input-and-project-limits). Keep the original artwork.
+2. In **Setup**, select the hoop that you plan to attach. LaGnome models **A** at 126 × 110 mm, **B** at 140 × 200 mm and **C** at 50 × 50 mm. Check your actual hoop template and leave clearance. [Hoop A measurements vary by reference](../MACHINE.md#choose-a-hoop).
+3. Choose **Auto** for an initial preview or a profile like **Balanced woven** for woven fabric. **Bold logo** gives a denser starting point. Use **Prepare** to position the design. **Fit to hoop** enlarges it, so check the final size in millimeters.
+4. Check **Remove background** before editing individual areas. Open **Trace → Skip areas** and click anything you want to leave unstitched. Click again to restore it. **Trace smoothing** rounds edges across the design. Reduce it if small lettering loses its corners.
+5. Choose a **Fill pattern** for the design in **Setup**, then use **Zones** for exceptions. Use **Fill** or **Fill + outline** to see a pattern inside each shape. **Outline** and **Bean** sew edges only.
+6. Click **Save project** and give the file a new name. Reopen this **.loom** file whenever you want to continue editing.
+
+### Patterns and density
+
+| What you want | What to choose |
+| --- | --- |
+| Plain rows, flowing lines or sharp angles | Tatami, Wave or Zigzag |
+| Rounded rows or rings around a center | Scallop or Ripple |
+| An open grid or cells that show fabric | Crosshatch, Diamond or Honeycomb |
+| One pattern for everything using a replacement thread | After reassigning spools in **Threads**, choose **Zones → Assigned spools** and click that spool. |
+| Keep the local pattern while changing fabric | Choose **Use profile** in the zone. Spacing, stitch length and other settings will follow **Setup**. |
+| Keep every current setting for a particular zone | Choose **Lock all settings**. **Reset selection** removes the local settings. |
+
+**Profile** controls how the stitches are made. **Pattern** controls how the rows look. For example, choose **Bold logo** and then **Wave**. You still have the denser Bold logo profile. If a change asks you to retrace, **Keep current cleanup** preserves the areas you already edited. **Retrace and reset** discards the affected edits.
+
+## Check the thread changes
+
+Open **Threads**, match each color to a physical spool and use the arrows to reorder layers. Adjacent layers that use the same spool sew together unless you add a stop. A switch to a different spool creates a stop automatically.
+
+Press **Slice**, then click the status at the bottom of the window to open **Design checks**. Click a row to jump to that section in the preview. On the original Blue Garden, load Aquamarine first. At the first change you’ll need Blue. The final section uses Sunflower.
+
+<img src="images/design-checks.png" alt="The sample starts with Aquamarine, followed by Blue, Olive Green, Pale Aqua, Vermilion and Sunflower." width="480">
+
+**Try an optional pause on screen.** On the original example, type **1000** beside the timeline, press **Enter** and select **Pause here**. You should now see six stops. Return to stitch 1000 and choose **Unpin** to return to five stops. Changes to the stitch path can clear these pins. Add them last.
+
+> Same-thread pauses are experimental on the 350E. The machine may display a placeholder color. Check this behavior on a separate scrap test before depending on it.
+
+## Take the design to the 350E
+
+For your first physical test, start with two simple shapes in different colors and no extra pauses. This release has been tested in software. A physical MC350E test is still needed.
+
+1. Choose **Slice**. Review any messages, the dimensions beside **Stitches** and the **Edge** clearance. Play the timeline. Press **J** to show jumps between sewn areas.
+2. Use **Save project** to keep the editable **.loom** on the computer. Choose **Export JEF** to make a separate machine file with a short name such as **TEST.JEF**. **Save SVG** is for the traced artwork.
+3. Use a compatible USB stick of **2 GB or less**. If the folders are missing, save a built-in design from the 350E onto the stick first. Copy your file into the existing folder on the computer, for example **Embf5/MyDesign/TEST.JEF**. Eject the stick. See [Janome’s USB instructions, pp. 11–12](https://www.janome.com/wp-content/uploads/2024/09/transferring-designs-to-usb-stick-or-ata-card-no-software.pdf#page=12).
+4. On the machine, choose **USB → MyDesign**, then your file. Check the hoop, size, orientation and color order. Follow [Janome’s instruction book, pp. 27–28](https://www.janome.com/wp-content/uploads/2024/09/inst-book-mc350e.pdf#page=29) for the machine setup. Use the machine’s **Trace** key to check the sewing area before stitching. Stop if anything is wrong or clearance is uncertain.
+5. Test on a scrap of your project fabric with the matching stabilizer. Check coverage, puckering, placement and thread changes before using your final material.
+
+## When something looks wrong
+
+| Symptom | First thing to try |
+| --- | --- |
+| A background rectangle appears | Enable **Remove background**. If the colors merge, use artwork with a transparent background. |
+| Tiny details disappear | Zoom in on **Trace**, reduce smoothing and check **Advanced settings → Detail cleanup**. Save before retracing. |
+| A pattern seems to do nothing | Choose **Fill + outline** and look in **Preview**. Check for local patterns in **Zones**. |
+| There are more stops than expected | Check pinned stitches and layer pauses. Moving between two different spools always adds a stop. |
+| Export is unavailable | Open **Check design**. Simplify the design, increase row spacing or reduce the number of sections. [File limits](../MACHINE.md#export-limits) include jumps and pauses. |
+| The machine cannot find a file | Check the USB size, the **Embf5/MyDesign** folder and the **.JEF** extension. Keep your **.loom** project on the computer. |
+
+Open **Janome 350E guide** in the toolbar or press **F1** for searchable help, including thread breaks, stabilizer and puckering. The [offline guide](https://github.com/FBruunA/LaGnome/releases/download/v0.4.0/LaGnome-350E-Guide.html) can also be saved to another device.

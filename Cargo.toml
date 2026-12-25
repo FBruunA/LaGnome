@@ -1,0 +1,30 @@
+[package]
+name = "lagnome"
+version = "0.4.0"
+edition = "2024"
+description = "Local embroidery digitizer and JEF exporter for the Janome Memory Craft 350E"
+default-run = "lagnome"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:wry", "dep:tao", "dep:rfd"]
+
+[dependencies]
+base64 = "0.22"
+image = { version = "0.25.10", default-features = false, features = ["bmp","dds","exr","ff","gif","hdr","ico","jpeg","png","pnm","qoi","tga","tiff","webp"] }
+heifer = { version = "1.10", default-features = false, features = ["heic","avif"] }
+resvg = "0.51"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+wry = { version = "0.58.2", optional = true }
+tao = { version = "0.38", optional = true }
+rfd = { version = "0.18", optional = true }
+
+[[bin]]
+name = "lagnome"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[profile.release]
+strip = "symbols"
