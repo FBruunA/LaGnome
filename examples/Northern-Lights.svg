@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">
+  <title>Northern Lights</title>
+  <desc>A golden crescent above the snowfields of a Nordic fjord.</desc>
+  <defs>
+    <clipPath id="window"><circle cx="500" cy="500" r="446"/></clipPath>
+  </defs>
+  <circle cx="500" cy="500" r="480" fill="#071650"/>
+  <g clip-path="url(#window)">
+    <!-- A winding band of light and its cool echo. -->
+    <path fill="#4cbf8f" d="M66 65 C277 -65 399 66 532 131 S728 167 865 -55 L933 13 C712 348 605 251 458 171 S230 106 64 243 Z"/>
+    <path fill="#65c2c8" d="M397 163 C613 279 689 351 896 78 L955 118 C731 381 618 344 397 163 Z"/>
+    <path fill="#e4c35d" d="M347 198 A87 87 0 1 0 400 332 A79 79 0 0 1 347 198 Z"/>
+    <g fill="#fffff2">
+      <path d="M557 75 Q564 102 585 105 Q564 110 557 135 Q551 110 530 105 Q550 101 557 75Z"/>
+      <path d="M469 261 Q477 300 502 305 Q476 311 469 350 Q461 312 434 305 Q461 298 469 261Z"/>
+      <path d="M185 249 Q191 278 211 283 Q191 289 185 317 Q178 289 158 283 Q178 278 185 249Z"/>
+      <path d="M823 281 Q830 310 851 315 Q830 321 823 351 Q816 321 795 315 Q816 309 823 281Z"/>
+    </g>
+
+    <!-- Two faceted mountains and a distant ridgeline. -->
+    <path fill="#386a91" d="M0 279 L334 508 L664 523 L1014 272 V722 H0Z"/>
+    <path fill="#386a91" d="M0 666 L324 395 L641 666 L641 701 H0Z"/>
+    <path fill="#65c2c8" d="M0 666 L324 395 L251 545 L287 532 L158 668 Z"/>
+    <path fill="#fffff2" d="M324 395 L439 493 L364 468 L346 504 L306 465 L241 464Z"/>
+    <path fill="#65c2c8" d="M212 667 L633 334 L1040 679 L1040 741 L233 741 Z"/>
+    <path fill="#386a91" d="M633 334 L1040 679 L1040 734 L413 734 L512 592 L472 603 L603 466 L564 474 Z"/>
+    <path fill="#fffff2" d="M633 334 L786 464 L672 426 L689 462 L624 426 L570 461 L578 432 L479 456 Z"/>
+
+    <!-- Sheltered water, framed by the dark banks. -->
+    <path fill="#071650" d="M0 588 Q241 581 357 636 Q385 651 445 651 L658 651 Q792 566 1000 581 V1000 H0 Z"/>
+    <path fill="#65c2c8" d="M196 665 H742 C726 675 616 710 721 758 L902 845 L834 1010 L284 1010 L78 855 Q540 765 196 665 Z"/>
+    <g fill="#e4c35d">
+      <path d="M315 696 Q393 668 466 690 Q399 711 315 696Z"/>
+      <path d="M369 746 Q461 713 551 737 Q470 761 369 746Z"/>
+      <path d="M296 800 Q389 767 486 789 Q395 814 296 800Z"/>
+    </g>
+    <!-- Paired spruce silhouettes. -->
+    <g fill="#071650">
+      <path d="M158 420 L217 512 L189 506 L239 572 L208 564 L272 642 H62 L106 569 L85 575 L128 506 L103 514Z"/>
+      <path d="M305 510 L343 576 L324 570 L379 651 H247 L288 576 L267 581Z"/>
+      <path d="M844 411 L902 506 L874 496 L919 565 L892 557 L941 645 H749 L791 562 L758 575 L809 498 L784 507Z"/>
+      <path d="M695 502 L743 573 L720 556 L773 651 H607 L667 556 L639 566Z"/>
+    </g>
+  </g>
+  <circle cx="500" cy="500" r="463" fill="none" stroke="#e4c35d" stroke-width="12"/>
+</svg>

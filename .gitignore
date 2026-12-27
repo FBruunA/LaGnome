@@ -7,5 +7,6 @@ __pycache__/
 *.jef
 *.JEF
 *.loom
+!examples/Northern-Lights.loom
 *.zip
 *.app/

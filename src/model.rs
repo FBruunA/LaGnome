@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// Registry order is also the reading order of the eight-patch sampler.
-pub const FILL_PATTERNS: [&str; 8] = [
+/// Registry order is also the reading order of the twelve-patch sampler.
+pub const FILL_PATTERNS: [&str; 12] = [
     "tatami",
     "wave",
     "crosshatch",
@@ -10,7 +10,23 @@ pub const FILL_PATTERNS: [&str; 8] = [
     "honeycomb",
     "diamond",
     "ripple",
+    "grain",
+    "herringbone",
+    "lattice",
+    "steps",
 ];
+
+pub(crate) fn new_fill(pattern: &str) -> bool {
+    FILL_PATTERNS[8..].contains(&pattern)
+}
+
+fn default_scale() -> u16 {
+    100
+}
+
+fn original_scale(scale: &u16) -> bool {
+    *scale == default_scale()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Hoop {
@@ -71,9 +87,16 @@ pub struct Settings {
     pub smoothing: u8,    // 0 = original trace, 1..=100 = contour smoothing
     pub mode: String,     // fill, outline, both, bean
     pub pattern: String,
+    /// Motif size as a percentage, independent of maximum stitch length.
+    #[serde(skip_serializing_if = "original_scale")]
+    pub scale: u16,
     pub zones: Vec<Zone>,
     /// Retain the original mask for projects saved before precise tracing.
     pub precise_trace: bool,
+    /// Version 4 uses local ink evidence and checks fill travel against the
+    /// fitted contours. Omit false to preserve existing catalogue identities.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub adaptive_trace: bool,
     /// Connected components of the automatically removed backdrop to stitch.
     pub keep_background: Vec<usize>,
     pub area_threads: Vec<AreaThread>,
@@ -131,8 +154,10 @@ impl Default for Settings {
             smoothing: 65,
             mode: "both".into(),
             pattern: "tatami".into(),
+            scale: default_scale(),
             zones: vec![],
             precise_trace: false,
+            adaptive_trace: false,
             keep_background: vec![],
             area_threads: vec![],
             black_outline: false,
@@ -146,6 +171,23 @@ impl Default for Settings {
             marks: vec![],
             exclude: vec![],
         }
+    }
+}
+
+impl Settings {
+    /// A legacy mask can use new motifs without changing source IDs or
+    /// forcing the user to retrace and reapply all area edits.
+    pub(crate) fn needs_v4(&self) -> bool {
+        self.adaptive_trace
+            || new_fill(&self.pattern)
+            || !original_scale(&self.scale)
+            || self.zones.iter().any(|z| {
+                new_fill(&z.pattern)
+                    || !original_scale(&z.scale)
+                    || z.overrides
+                        .as_ref()
+                        .is_some_and(|fields| fields.contains(&StyleField::Scale))
+            })
     }
 }
 
@@ -170,6 +212,7 @@ pub struct Shape {
 pub enum StyleField {
     Mode,
     Pattern,
+    Scale,
     Spacing,
     Length,
     Angle,
@@ -187,6 +230,8 @@ pub struct Zone {
     pub region: usize,
     pub mode: String,
     pub pattern: String,
+    #[serde(default = "default_scale", skip_serializing_if = "original_scale")]
+    pub scale: u16,
     pub spacing: f64,
     pub length: f64,
     pub angle: f64,

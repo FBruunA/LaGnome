@@ -1,4 +1,4 @@
-"""Verify the seven profiles against all eight fills on the bundled moth.
+"""Verify the seven profiles against all twelve fills on the bundled moth.
 Run with the paths to the pipeline and pages examples. Requires Playwright WebKit.
 """
 from pathlib import Path
@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as cur, sync_playwright() as pw:
         page.locator('#export:enabled').wait_for(timeout=9000)
         assert not errors,errors
     total=0
-    patterns=['tatami','wave','crosshatch','zigzag','scallop','honeycomb','diamond','ripple']
+    patterns=['tatami','wave','crosshatch','zigzag','scallop','honeycomb','diamond','ripple','grain','herringbone','lattice','steps']
     for profile in ['logo','woven','light','auto','knit','towel']:
         select('profile',profile)
         for pattern in patterns:

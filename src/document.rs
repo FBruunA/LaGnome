@@ -15,7 +15,7 @@ pub const FORMATS: &[&str] = &[
     "heif", "svg", "ico", "tga", "pbm", "pgm", "ppm", "pnm", "pam", "qoi", "dds", "hdr", "exr",
     "ff",
 ];
-const MAX_FILE: u64 = 96 * 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 96 * 1024 * 1024;
 const MAX_PIXELS: u64 = 60_000_000;
 const WORKING_EDGE: u32 = 2400;
 const DEMO: &[u8] = include_bytes!("../assets/Luna moth.svg");
@@ -51,6 +51,7 @@ impl Document {
                 region,
                 mode: "both".into(),
                 pattern: pattern.into(),
+                scale: 100,
                 spacing: 0.72,
                 length: 2.6,
                 angle: if region == 2 { 45. } else { 0. },
@@ -65,6 +66,8 @@ impl Document {
             settings: Settings {
                 width: 112.,
                 colors: 1,
+                precise_trace: true,
+                adaptive_trace: true,
                 zones,
                 ..Default::default()
             },
@@ -120,41 +123,7 @@ impl Document {
             .to_string_lossy()
             .to_lowercase();
         if ext == "loom" {
-            let mut p: Project = serde_json::from_slice(&bytes)
-                .map_err(|_| "This is not a readable LaGnome project.")?;
-            if p.format != "LaGnome" || !matches!(p.version, 1..=3) {
-                return Err(
-                    "Unsupported project version. Open it with the version that created it.".into(),
-                );
-            }
-            // Version 1 placed pause pins on the unsmoothed needle path.
-            if p.version == 1 {
-                p.settings.smoothing = 0;
-            }
-            let raw = B64
-                .decode(&p.png)
-                .map_err(|_| "The embedded artwork is damaged.")?;
-            if !raw.starts_with(b"\x89PNG\r\n\x1a\n") {
-                return Err("Missing project artwork.".into());
-            }
-            let image = decode(&raw, "png")?;
-            crate::studio::check_settings(&p.settings)?;
-            let name = p
-                .name
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or("Design")
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(255)
-                .collect();
-            return Ok(Self {
-                name,
-                project: Some(filename(path)),
-                image,
-                settings: p.settings,
-                demo: false,
-            });
+            return Self::from_project_bytes(&bytes, filename(path));
         }
         let image = decode(&bytes, &ext)?;
         let ratio = image.width() as f64 / image.height() as f64;
@@ -167,11 +136,56 @@ impl Document {
             image,
             settings: Settings {
                 precise_trace: true,
+                adaptive_trace: true,
                 background,
                 colors,
                 width: (width * 10.).floor() / 10.,
                 ..Default::default()
             },
+            demo: false,
+        })
+    }
+
+    pub(crate) fn from_project_bytes(bytes: &[u8], project_name: String) -> Result<Self, String> {
+        if bytes.len() as u64 > MAX_FILE {
+            return Err("File too large. Maximum 96 MB.".into());
+        }
+        let mut p: Project =
+            serde_json::from_slice(bytes).map_err(|_| "This is not a readable LaGnome project.")?;
+        if p.format != "LaGnome"
+            || !matches!(p.version, 1..=4)
+            || (p.version < 4 && p.settings.needs_v4())
+        {
+            return Err(
+                "Unsupported project version. Open it with the version that created it.".into(),
+            );
+        }
+        // Version 1 placed pause pins on the unsmoothed needle path.
+        if p.version == 1 {
+            p.settings.smoothing = 0;
+        }
+        let raw = B64
+            .decode(&p.png)
+            .map_err(|_| "The embedded artwork is damaged.")?;
+        if !raw.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err("Missing project artwork.".into());
+        }
+        let image = decode(&raw, "png")?;
+        crate::studio::check_settings(&p.settings)?;
+        let name = p
+            .name
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("Design")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(255)
+            .collect();
+        Ok(Self {
+            name,
+            project: Some(project_name),
+            image,
+            settings: p.settings,
             demo: false,
         })
     }
@@ -207,7 +221,9 @@ impl Document {
             format: "LaGnome".into(),
             // Older clients must not silently sew a differently indexed image
             // or drop a local color decision. Untouched legacy jobs stay portable.
-            version: if settings.precise_trace
+            version: if settings.needs_v4() {
+                4
+            } else if settings.precise_trace
                 || !settings.area_threads.is_empty()
                 || !settings.keep_background.is_empty()
                 || settings.cleanup > 3.0

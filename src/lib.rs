@@ -2,8 +2,10 @@ pub mod bridge;
 pub mod catalogue;
 pub mod digitize;
 pub mod document;
+pub mod fabric;
 pub mod jef;
 pub mod model;
+mod sheet;
 pub mod studio;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
@@ -24,6 +26,12 @@ pub fn embedded_html() -> String {
         .split_once("<!-- guide-end -->")
         .unwrap()
         .0;
+    let fabric = include_str!("../ui/fabric.js").replace(
+        "SAMPLE_FABRIC_JPEG",
+        &B64.encode(include_bytes!("../ui/sweatshirt.jpg")),
+    );
+    let controller =
+        include_str!("../ui/app.js").replace("/* insert-fabric-controller */", &fabric);
     include_str!("../ui/index.html")
         .replace(
             "</body>",
@@ -41,10 +49,17 @@ pub fn embedded_html() -> String {
         .replace("<head>", &format!("<head>{csp}"))
         .replace(
             r#"<link rel="stylesheet" href="style.css">"#,
-            &format!("<style>{}</style>", include_str!("../ui/style.css")),
+            &format!(
+                "<style>{}\n{}</style>",
+                include_str!("../ui/style.css"),
+                include_str!("../ui/fabric.css")
+            ),
         )
         .replace(
             r#"<script src="app.js"></script>"#,
-            &format!("{host}<script>{}</script>", include_str!("../ui/app.js")),
+            &format!(
+                "{}{host}<script>{controller}</script>",
+                include_str!("../ui/fabric.html")
+            ),
         )
 }

@@ -255,7 +255,7 @@ try:
         step('Vector trace skip/restore and SVG output')
         click('[data-panel=setup]')
         assert 'pattern' in init['defaults'], 'Rebuild the release pipeline with pattern support.'
-        patterns=['tatami','wave','crosshatch','zigzag','scallop','honeycomb','diamond','ripple']
+        patterns=['tatami','wave','crosshatch','zigzag','scallop','honeycomb','diamond','ripple','grain','herringbone','lattice','steps']
         assert page.locator('#pattern option').evaluate_all('options=>options.map(o=>o.value)')==patterns
         for pattern in patterns[1:]+patterns[:1]:
             page.locator('#pattern').select_option(pattern)
@@ -263,7 +263,7 @@ try:
             assert page.locator('#patternHint svg').is_visible()
             assert page.locator('#patternHint').get_attribute('data-motif').startswith(pattern+'-')
             assert page.locator('#spacingLabel').text_content()==('Ring spacing' if pattern=='ripple' else 'Base spacing')
-        step('All eight global fills and motif keys')
+        step('All twelve global fills and motif keys')
         assert click('[data-mode=bean]')['mode']=='bean'
         assert page.locator('#pattern').is_disabled()
         assert not page.locator('#patternHint').is_visible()
@@ -281,7 +281,7 @@ try:
             assert page.locator('#zonePatternHint svg').is_visible()
             assert page.locator('#zonePatternHint').get_attribute('data-motif').startswith(pattern+'-')
             assert page.locator('#zoneAngleLabel').text_content()==('Seam angle' if pattern=='ripple' else 'Fill angle')
-        step('All eight local fills keep the default pattern unchanged')
+        step('All twelve local fills keep the default pattern unchanged')
         assert fill('#zoneAngle','37')['zones'][0]['angle']==37
         assert fill('#zoneSpacing','0.52')['zones'][0]['spacing']==0.52
         assert fill('#zoneLength','2.3')['zones'][0]['length']==2.3

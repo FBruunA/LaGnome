@@ -6,8 +6,8 @@ use crate::model::{Hoop, Plan, Thread};
 use palette::THREADS;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const MAX_SECTIONS: usize = 12;
-const MAX_POINTS: usize = 64_000;
+pub(crate) const MAX_SECTIONS: usize = 12;
+pub(crate) const MAX_POINTS: usize = 64_000;
 const HEADER: usize = 0x74;
 const CHANGE: [u8; 4] = [0x80, 0x01, 0, 0];
 const JUMP: [u8; 2] = [0x80, 0x02];
@@ -153,7 +153,12 @@ impl Stream {
 
 /// Same preflight as export, including split moves and header point limits.
 pub fn validate(plan: &Plan, hoop: Hoop) -> Result<(), String> {
-    Stream::build(plan, hoop).map(|_| ())
+    point_count(plan, hoop).map(|_| ())
+}
+
+/// Two-byte points in the complete machine stream, including its end record.
+pub(crate) fn point_count(plan: &Plan, hoop: Hoop) -> Result<usize, String> {
+    Stream::build(plan, hoop).map(|stream| stream.bytes.len() / 2)
 }
 
 /// Encode a complete JEF file with one palette entry per sewn section.

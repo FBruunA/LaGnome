@@ -231,3 +231,155 @@ fn external_symlinks_are_not_catalogue_entries() {
     assert!(store.run(Command::Remove { key }, None).is_err());
     assert!(external.join("design.loom").is_file());
 }
+
+#[test]
+fn backup_transfers_copies_and_preserves_local_edits_when_restored_twice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = Store::new(&tmp.path().join("phone"));
+    let b = Store::new(&tmp.path().join("desktop"));
+    let doc = fixture();
+    a.capture(&doc, &doc.settings, "Bølger.loom").unwrap();
+    let chosen = first(&a);
+    a.run(
+        Command::Favorite {
+            key: chosen.clone(),
+            value: true,
+        },
+        None,
+    )
+    .unwrap();
+    let mut recipe = doc.settings.clone();
+    recipe.black_outline = true;
+    recipe.pattern = "grain".into();
+    recipe.scale = 125;
+    recipe.marks = vec![5];
+    a.capture(&doc, &recipe, "Bølger.loom").unwrap();
+    let keys = list(&a)["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["key"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    let book = tmp.path().join("Portable.LOOMBOOK");
+    assert_eq!(a.backup(&book, &keys).unwrap(), 2);
+    assert!(
+        b.import(std::slice::from_ref(&book))
+            .unwrap()
+            .contains("2 added")
+    );
+    for key in &keys {
+        assert_eq!(
+            serde_json::to_value(a.card(key).unwrap()).unwrap(),
+            serde_json::to_value(b.card(key).unwrap()).unwrap()
+        );
+        let project = b.open(key).unwrap();
+        assert_eq!(project.image, doc.image);
+        if key != &chosen {
+            assert!(project.settings.black_outline);
+            assert_eq!(project.settings.scale, 125);
+            assert_eq!(project.settings.marks, vec![5]);
+        }
+    }
+    b.run(
+        Command::Rename {
+            key: chosen.clone(),
+            name: "My copy".into(),
+        },
+        None,
+    )
+    .unwrap();
+    b.run(
+        Command::Favorite {
+            key: chosen.clone(),
+            value: false,
+        },
+        None,
+    )
+    .unwrap();
+    let before = list(&b);
+    assert!(b.import(&[book]).unwrap().contains("2 already"));
+    assert_eq!(before, list(&b));
+    assert_ne!(list(&a)["items"], list(&b)["items"]);
+}
+
+#[test]
+fn damaged_or_oversized_backup_never_leaves_a_partial_import() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = Store::new(&tmp.path().join("source"));
+    let b = Store::new(&tmp.path().join("destination"));
+    let mut doc = fixture();
+    a.capture(&doc, &doc.settings, "First.loom").unwrap();
+    let key = first(&a);
+    doc.settings.width = 72.;
+    a.capture(&doc, &doc.settings, "Second.loom").unwrap();
+    let keys = list(&a)["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["key"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    let book = tmp.path().join("Archive.loombook");
+    assert_eq!(a.backup(&book, &keys).unwrap(), 2);
+    let valid = fs::read(&book).unwrap();
+    for invalid in [
+        vec![],
+        vec![key.clone(), key.clone()],
+        vec!["../".into()],
+        vec![key; 5001],
+    ] {
+        assert!(a.backup(&book, &invalid).is_err());
+        assert_eq!(fs::read(&book).unwrap(), valid);
+    }
+    for i in [0, 7, 9, 14, 19, 64, valid.len() - 6, valid.len() - 1] {
+        let mut data = valid.clone();
+        data[i] ^= 0xff;
+        fs::write(&book, data).unwrap();
+        assert!(b.import(std::slice::from_ref(&book)).is_err());
+        assert_eq!(list(&b)["items"], json!([]));
+        assert_eq!(fs::read_dir(&b.root).unwrap().count(), 0);
+    }
+    for data in [
+        &valid[..valid.len() - 1],
+        &[valid.as_slice(), b"+extra"].concat(),
+    ] {
+        fs::write(&book, data).unwrap();
+        assert!(b.import(std::slice::from_ref(&book)).is_err());
+        assert_eq!(list(&b)["items"], json!([]));
+    }
+    fs::File::create(&book)
+        .unwrap()
+        .set_len(512 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(b.import(&[book]).is_err());
+}
+
+#[test]
+fn canvas_is_device_only_and_corrupt_preferences_are_ignored() {
+    use crate::{bridge, fabric::Surface};
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    assert!(store.canvas().is_none());
+    for kind in ["plain", "cotton", "linen", "denim", "knit", "towel"] {
+        let value = json!({"kind":kind,"rgb":[0,128,255]});
+        let surface: Surface = serde_json::from_value(value.clone()).unwrap();
+        store.save_canvas(&surface).unwrap();
+        assert_eq!(store.canvas(), Some(surface));
+        let init: serde_json::Value =
+            serde_json::from_str(&bridge::init_with_canvas(Some(&store))).unwrap();
+        assert_eq!(init["canvas"], value);
+        assert_eq!(init["rememberCanvas"], true);
+        let list: serde_json::Value = serde_json::from_str(&store.list("").unwrap()).unwrap();
+        assert_eq!(list["items"], json!([]));
+    }
+    for invalid in [
+        json!({"kind":"path","rgb":[0,0,0]}),
+        json!({"kind":"denim","rgb":[0,128,256]}),
+        json!({"kind":"plain","rgb":[]}),
+        json!({"kind":"cotton","rgb":[0,1,2],"art":"secret"}),
+    ] {
+        fs::write(dir.path().join("canvas.json"), invalid.to_string()).unwrap();
+        assert!(store.canvas().is_none());
+    }
+    fs::write(dir.path().join("canvas.json"), [42u8; 257]).unwrap();
+    assert!(store.canvas().is_none());
+}

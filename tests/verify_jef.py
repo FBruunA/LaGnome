@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Check LaGnome's desktop bridge against an independent JEF decoder.
 
-    python -m pip install pyembroidery==1.5.1
+    python -m pip install pillow pyembroidery==1.5.1
     cargo build --release --no-default-features --example pipeline
     python tests/verify_jef.py target/release/examples/pipeline
 
-Use pipeline.exe on Windows. The fixtures are synthetic and deleted on exit.
-This verifies files, not a physical stitch-out.
+Use pipeline.exe on Windows. The suite uses synthetic fixtures and bundled
+samples. Temporary outputs are deleted on exit. A stitch-out is still needed.
 """
 
 import argparse
@@ -14,19 +14,24 @@ from datetime import datetime
 import json
 from math import cos, hypot, radians, sin
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
 
 import pyembroidery as emb
 from pyembroidery.EmbThreadJef import get_thread_set
+from PIL import Image, ImageDraw
 
 # JEF hoop ID and machine half-extents in 0.1 mm.
 HOOPS = {"A": (3, 630, 550), "B": (2, 700, 1000), "C": (1, 250, 250)}
 PROBE = {"background": True, "colors": 3, "width": 90, "cleanup": 0}
 THREADS = get_thread_set()
 EXTRA_FILLS = ("scallop", "honeycomb", "diamond", "ripple")
-SAMPLER_FILLS = ("tatami", "wave", "crosshatch", "zigzag", *EXTRA_FILLS)
+SAMPLER_FILLS = (
+    "tatami", "wave", "crosshatch", "zigzag", *EXTRA_FILLS, "grain", "herringbone", "lattice", "steps"
+)
+SCALABLE = {"wave", "zigzag", "scallop", "honeycomb", "grain", "herringbone", "steps"}
 RECTS = [
     (4, 8, 21, 20, "ff0000"),
     (95, 52, 19, 22, "ff0000"),
@@ -135,6 +140,23 @@ def check_export(path, hoop, blocks):
             boundaries.append(len(actual))
     assert actual == sewn and boundaries == stops
     return sewn, stops, splits
+
+
+def check_run_sheet(folder, sewn, stops):
+    """Derive the printable thread sequence from the written file and decoded boundaries."""
+    data = (folder / "design.JEF").read_bytes()
+    count, points = struct.unpack_from("<II", data, 24)
+    ids = struct.unpack_from(f"<{count}I", data, 116)
+    sheet = (folder / "design.html").read_text(encoding="utf-8")
+    # A zero ID marks another section of the last real spool.
+    actual = [(int(start), int(spool)) for start, spool in
+              re.findall(r'<tr data-start="(\d+)" data-thread="(\d+)">', sheet)]
+    expected = [(start, ids[i] or ids[i - 1]) for i, start in enumerate([0, *stops])]
+    assert actual == expected, (folder.name, actual, expected)
+    assert f"<dt>JEF points</dt><dd>{points:,} / 64,000</dd>" in sheet
+    assert f"<dt>Stitches</dt><dd>{len(sewn):,}</dd>" in sheet
+    assert f"<dt>Stops</dt><dd>{len(stops)}</dd>" in sheet
+    assert f"<dt>Spools</dt><dd>{len(set(ids) - {0})}</dd>" in sheet
 
 
 def check_geometry(sewn, settings):
@@ -296,24 +318,148 @@ def verify_sampler(pipeline, case):
     image = json.loads(info.stdout.splitlines()[1])
     settings = image["settings"]
     assert settings["width"] == 112 and settings["colors"] == 1
-    assert abs(settings["width"] * image["height"] / image["width"] - 60) < 0.1
+    assert abs(settings["width"] * image["height"] / image["width"] - 90) < 0.1
     assert [(z["source"], z["region"], z["pattern"]) for z in settings["zones"]] == [
         (0, i, pattern) for i, pattern in enumerate(SAMPLER_FILLS)
     ]
-    sewn, stops, _ = case("eight-fill-sampler", settings, source="--sampler")
+    sewn, stops, _ = case("twelve-fill-sampler", settings, source="--sampler")
     assert not stops
     tiles = [set() for _ in SAMPLER_FILLS]
     for x, y in sewn:
-        assert -560 <= x < 560 and -300 <= y < 300
-        column, row = int((x + 560) // 280), int((y + 300) // 300)
+        assert -560 <= x < 560 and -450 <= y < 450
+        column, row = int((x + 560) // 280), int((y + 450) // 300)
         tiles[4 * row + column].add((x - 280 * column, y - 300 * row))
     # Each rounded rectangle must contain interior stitching, not just a rim.
     for i, tile in enumerate(tiles):
-        assert any(abs(x + 420) < 80 and abs(y + 150) < 80 for x, y in tile), SAMPLER_FILLS[i]
-    assert len({frozenset(tile) for tile in tiles}) == 8
+        assert any(abs(x + 420) < 80 and abs(y + 300) < 80 for x, y in tile), SAMPLER_FILLS[i]
+    assert len({frozenset(tile) for tile in tiles}) == len(SAMPLER_FILLS)
     pin = len(sewn) // 2
     paused, stops, _ = case("sampler-pinned", dict(settings, marks=[pin]), source="--sampler")
     assert paused == sewn and stops == [pin]
+
+
+def check_motif_geometry(path, width, length):
+    """Compare decoded line segments to the authored cutouts independently of the preview."""
+    data = path.read_bytes()
+    # JEF palette IDs for the red layer, a pause, blue, then the black outline.
+    assert struct.unpack_from("<4I", data, 116) == (33, 0, 76, 1)
+    records = emb.read_jef(str(path), settings={"trim_distance": None, "clipping": False}).stitches
+    section = 0
+    x = y = 0
+    # Convert tenths of a millimeter to pixels relative to the source center.
+    unit = 120 / (width * 10)
+    for u, v, command in records:
+        if command in (emb.STOP, emb.COLOR_CHANGE):
+            assert command == (emb.STOP if section == 0 else emb.COLOR_CHANGE)
+            section += 1
+        elif command == emb.STITCH:
+            limit = min(2.5, length) if section == 3 else length
+            # Each endpoint can round up to half a machine increment on each axis.
+            assert 0 < hypot(u - x, v - y) <= limit * 10 + 2 ** 0.5
+            a, b = x * unit, y * unit
+            c, d = u * unit, v * unit
+            edge = (path.parent.name, section, (a, b), (c, d))
+            assert max(abs(a), abs(b), abs(c), abs(d)) <= 59, edge
+            # The blue square spans [-15, 16] in each coordinate. Allow
+            # one source pixel for resampling, rounding and corner fitting.
+            blue = all(-16 <= value <= 17 for value in (a, b, c, d))
+            if section == 2:
+                assert blue, edge
+            elif section == 3 and blue:
+                # The border must stay out of the center of the square.
+                assert max(abs((a + c) / 2), abs((b + d) / 2)) >= 13, edge
+            else:
+                # The red field has a transparent circular hole of radius
+                # 25 px. Check the nearest point of the whole chord to the
+                # origin, since a long segment can have two legal endpoints.
+                dx, dy = c - a, d - b
+                t = max(0, min(1, -(a * dx + b * dy) / (dx * dx + dy * dy)))
+                assert hypot(a + t * dx, b + t * dy) >= 23.75, edge
+                # Both side slots cover y = [-2, 2] beyond x = ±46.
+                # Check the middle band away from their softened corners.
+                if dy:
+                    bottom, top = sorted(((-0.75 - b) / dy, (0.75 - b) / dy))
+                    lo, hi = max(0, bottom), min(1, top)
+                elif abs(b) <= 0.75:
+                    lo, hi = 0, 1
+                else:
+                    lo, hi = 1, 0
+                if hi >= lo:
+                    assert max(abs(a + lo * dx), abs(a + hi * dx)) <= 48, edge
+        x, y = u, v
+    assert section == 3
+
+
+def verify_motif_exports(pipeline, root, case):
+    """Exercise all fills on three hoops and isolate the effect of motif size."""
+    source = root / "notched ring.png"
+    clear = (0, 0, 0, 0)
+    image = Image.new("RGBA", (120, 120), clear)
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((2, 2, 117, 117), radius=18, fill=(221, 29, 25, 255))
+    draw.ellipse((35, 35, 84, 84), fill=clear)
+    draw.rectangle((0, 58, 14, 61), fill=clear)
+    draw.rectangle((104, 58, 119, 61), fill=clear)
+    draw.rectangle((45, 45, 75, 75), fill=(2, 92, 198, 255))
+    image.save(source)
+    info = subprocess.run([str(pipeline), str(source)], input="", capture_output=True,
+                          encoding="utf-8", check=True, timeout=60)
+    defaults = json.loads(info.stdout.splitlines()[1])["settings"]
+    assert defaults["adaptive_trace"] and defaults["precise_trace"]
+    assert defaults["colors"] == 2 and not defaults["background"]
+    assert defaults.get("scale", 100) == 100
+
+    def export(name, settings):
+        sewn, stops, _ = case(name, settings, source=source, expected=[33, 33, 76, 1])
+        assert len(stops) == 3 and stops[0] == 12, (name, stops)
+        check_motif_geometry(root / name / "design.JEF", settings["width"], settings["length"])
+        return sewn, stops
+
+    matrix = (
+        # Hoop, width, motif size, angle, spacing and maximum stitch length.
+        ("A", 45, 60, 0, 0.42, 1.8),
+        ("B", 62, 100, 31, 0.55, 3.0),
+        ("C", 38, 180, 137, 0.70, 4.8),
+    )
+    count = stitches = boundaries = 0
+    for pattern in SAMPLER_FILLS:
+        for hoop, width, scale, angle, spacing, length in matrix:
+            settings = dict(defaults, hoop=hoop, width=width, angle=angle, pattern=pattern,
+                            scale=scale, spacing=spacing, length=length, cleanup=0,
+                            marks=[12], black_outline=True)
+            sewn, stops = export(f"motif-{hoop}-{pattern}", settings)
+            count += 1
+            stitches += len(sewn)
+            boundaries += len(stops)
+            if hoop == "B":
+                reference = settings
+                medium = sewn, stops
+
+        # Identical artwork, hoop, density, orientation and stitch length.
+        # Moving the scale alone must affect precisely the seven supported fills.
+        small, large = [export(f"resize-{pattern}-{scale}", dict(reference, scale=scale))
+                        for scale in (60, 180)]
+        if pattern in SCALABLE:
+            assert small[0] != medium[0] != large[0] and small[0] != large[0], pattern
+        else:
+            assert small == medium == large, pattern
+
+        if pattern == "herringbone":
+            # Both areas inherit every field except motif size. Clearing the
+            # override must follow Setup even if stale values remain in a zone.
+            zones = [dict(source=i, region=0, mode="fill", pattern="tatami", angle=0,
+                          length=1.5, spacing=1.2, underlay=True, scale=100, overrides=["scale"])
+                     for i in range(2)]
+            fixed = dict(reference, scale=180, zones=zones)
+            assert export("zone-fixed-size", fixed) == medium
+            linked = dict(fixed, zones=[dict(z, overrides=[]) for z in zones])
+            assert export("zone-inherited-size", linked) == large
+            invalid = dict(fixed, zones=[dict(zones[0], scale=181)])
+            case("invalid-zone-size", invalid, source=source, reject="local stitch")
+            case("invalid-global-size", dict(reference, scale=59), source=source, reject="range")
+    assert count == 36 and boundaries == 108
+    print(f"Hoop and motif matrix: {count} exports, {stitches:,} stitches, "
+          f"{boundaries} section boundaries. Also verified 24 size-only and two zone exports.")
 
 
 def run(pipeline, root):
@@ -327,6 +473,7 @@ def run(pipeline, root):
         requests = [
             {"type": "slice", "id": 25, "settings": settings},
             {"type": "export", "settings": settings},
+            {"type": "sheet", "settings": settings},
         ]
         proc = subprocess.run(
             [str(pipeline), str(source), str(out)],
@@ -352,11 +499,12 @@ def run(pipeline, root):
             print(f"PASS {name} | rejected before writing")
             return
         assert proc.returncode == 0 and not message, (name, message, proc.stderr)
-        assert preview["type"] == "plan" and lines[3]["type"] == "success"
+        assert preview["type"] == "plan" and [line["type"] for line in lines[3:]] == ["success"] * 2
         blocks = preview["plan"]["blocks"]
         if expected is not None:
             assert [b["thread"] for b in blocks] == expected, name
         sewn, stops, splits = check_export(out / "design.JEF", settings.get("hoop", "A"), blocks)
+        check_run_sheet(out, sewn, stops)
         total += len(sewn)
         split_count += splits
         ok += 1
@@ -428,6 +576,7 @@ def run(pipeline, root):
     case("empty", dict(only_red, exclude=[[0, 0], [0, 1]]), reject="no stitches")
     verify_patterns(case, mono, origin)
     verify_sampler(pipeline, case)
+    verify_motif_exports(pipeline, root, case)
     # Check that smoothing reaches the decoded needle path on actual curves.
     # '-' loads the bundled Luna moth through the desktop's sample importer.
     for mode in ("outline", "both", "bean"):
@@ -439,6 +588,7 @@ def run(pipeline, root):
             paths.append(sewn)
         assert paths[0] != paths[1] and paths[1] != paths[2]
     case("invalid-smoothing", dict(PROBE, smoothing=101), reject="range")
+    print(f"Matched {ok} printable run sheets to their JEF point totals, spool order and section starts.")
     print(f"Verified {ok} exports, {total:,} stitches, {split_count:,} extra jump records, "
           f"{blocked} rejected exports.")
 

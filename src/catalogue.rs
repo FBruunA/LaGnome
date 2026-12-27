@@ -15,6 +15,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod backup;
 mod preview;
 #[cfg(test)]
 mod tests;
@@ -31,6 +32,9 @@ pub enum Command {
         key: String,
     },
     Import,
+    Backup {
+        keys: Vec<String>,
+    },
     Add {
         name: String,
         settings: Box<Settings>,
@@ -134,6 +138,21 @@ impl Store {
         Ok(())
     }
 
+    /// One tiny local preference, kept outside every project and backup.
+    pub fn canvas(&self) -> Option<crate::fabric::Surface> {
+        if !self.root.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return None;
+        }
+        let bytes = read_small(&self.root.join("canvas.json"), 256).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    pub fn save_canvas(&self, surface: &crate::fabric::Surface) -> Result<(), String> {
+        self.prepare()?;
+        let data = serde_json::to_vec(surface).map_err(|_| STORAGE)?;
+        document::save(&self.root.join("canvas.json"), &data)
+    }
+
     fn automatic(&self) -> Result<bool, String> {
         self.root
             .join("manual-only")
@@ -167,7 +186,8 @@ impl Store {
         document::save(&dir.join("card.json"), &data).map_err(|_| STORAGE.into())
     }
 
-    fn list(&self, message: &str) -> Result<String, String> {
+    pub fn list(&self, message: &str) -> Result<String, String> {
+        self.prepare()?;
         let mut items = Vec::new();
         let mut unavailable = 0;
         for entry in fs::read_dir(&self.root).map_err(|_| STORAGE)? {
@@ -221,6 +241,32 @@ impl Store {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
+        let Some((stage, dir)) = self.stage_copy(
+            doc,
+            settings,
+            data,
+            &backup::Label {
+                name: label,
+                modified,
+                favorite: false,
+            },
+            true,
+        )?
+        else {
+            return Ok(false);
+        };
+        fs::rename(stage.path(), dir).map_err(|_| STORAGE)?;
+        Ok(true)
+    }
+
+    fn stage_copy(
+        &self,
+        doc: &Document,
+        settings: &Settings,
+        data: Vec<u8>,
+        label: &backup::Label,
+        touch: bool,
+    ) -> Result<Option<(tempfile::TempDir, PathBuf)>, String> {
         // A stable lookup hint only. Check the complete bytes before treating a save
         // as a duplicate. Different versions, even with identical titles, coexist.
         let mut hash = data.iter().fold(0xcbf29ce484222325u64, |h, &v| {
@@ -238,9 +284,11 @@ impl Store {
                 && card.bytes == data.len() as u64
                 && read_small(&dir.join("design.loom"), card.bytes).is_ok_and(|b| b == data)
             {
-                card.modified = modified;
-                Self::write_card(&dir, &card)?;
-                return Ok(false);
+                if touch {
+                    card.modified = label.modified;
+                    Self::write_card(&dir, &card)?;
+                }
+                return Ok(None);
             }
             hash = hash.wrapping_add(1);
         };
@@ -260,10 +308,10 @@ impl Store {
         }
         let mut card = Card {
             key,
-            name: label,
+            name: label.name.clone(),
             source: doc.name.clone(),
-            modified,
-            favorite: false,
+            modified: label.modified,
+            favorite: label.favorite,
             hoop: settings.hoop,
             size,
             stitches: 0,
@@ -276,14 +324,28 @@ impl Store {
             .unwrap_or_else(|| preview::artwork(doc));
         document::save(&stage.path().join("preview.png"), &thumb).map_err(|_| STORAGE)?;
         Self::write_card(stage.path(), &card)?;
-        fs::rename(stage.path(), dir).map_err(|_| STORAGE)?;
-        Ok(true)
+        Ok(Some((stage, dir)))
     }
 
     pub fn import(&self, paths: &[PathBuf]) -> Result<String, String> {
         self.prepare()?;
         let (mut added, mut duplicates, mut skipped) = (0, 0, 0);
         for path in paths {
+            if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("loombook"))
+            {
+                match self.restore(path) {
+                    Ok((a, d, s)) => {
+                        added += a;
+                        duplicates += d;
+                        skipped += s;
+                    }
+                    Err(e) if paths.len() == 1 => return Err(e),
+                    Err(_) => skipped += 1,
+                }
+                continue;
+            }
             if !path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("loom"))
@@ -307,7 +369,7 @@ impl Store {
         }
         if skipped > 0 {
             message.push_str(&format!(
-                " · {skipped} skipped. Check the .loom files and free space."
+                " · {skipped} skipped. Check the projects, backups and free space."
             ));
         }
         self.list(&message)
@@ -316,7 +378,7 @@ impl Store {
     pub fn run(&self, cmd: Command, current: Option<&Document>) -> Result<String, String> {
         self.prepare()?;
         let message = match cmd {
-            Command::Open { .. } | Command::Import => {
+            Command::Open { .. } | Command::Import | Command::Backup { .. } => {
                 return Err("Use the native project picker.".into());
             }
             Command::List => "",

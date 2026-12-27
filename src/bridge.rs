@@ -15,9 +15,16 @@ use std::{fmt::Write, path::Path};
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Request {
     Ready,
+    Surface {
+        surface: crate::fabric::Surface,
+    },
     Catalogue {
         #[serde(flatten)]
         command: crate::catalogue::Command,
+    },
+    Fabric {
+        #[serde(flatten)]
+        action: crate::fabric::Action,
     },
     Open,
     Retry,
@@ -35,10 +42,16 @@ pub enum Request {
     Dirty {
         value: bool,
     },
+    Draft {
+        settings: Box<Settings>,
+    },
     Save {
         settings: Settings,
     },
     Export {
+        settings: Settings,
+    },
+    Sheet {
         settings: Settings,
     },
     Svg {
@@ -50,11 +63,21 @@ pub enum Request {
     },
 }
 pub fn init() -> String {
-    json!({"type":"init","chart":jef::chart(),"defaults":Settings::default()}).to_string()
+    init_with_canvas(None)
+}
+
+pub fn init_with_canvas(store: Option<&crate::catalogue::Store>) -> String {
+    json!({"type":"init","chart":jef::chart(),"defaults":Settings::default(),
+           "rememberCanvas":store.is_some(), "canvas":store.and_then(|s|s.canvas())})
+    .to_string()
 }
 
 pub fn image(doc: &Document) -> Result<String, String> {
+    image_with_status(doc, false)
+}
+pub fn image_with_status(doc: &Document, recovered: bool) -> Result<String, String> {
     Ok(json!({
+        "recovered":recovered,
         "type": "image",
         "name": doc.name,
         "project": doc.project,
@@ -132,6 +155,14 @@ pub fn write(doc: &Document, req: &Request, path: &Path) -> Result<String, Strin
             let (shapes, outline) = digitize::trace_for_svg(&doc.image, settings)?;
             document::save(path, svg_artwork(&shapes, &outline)?.as_bytes())?;
             (format!("Saved vector artwork · {name}"), false)
+        }
+        Request::Sheet { settings } => {
+            let html = crate::sheet::render(doc, settings)?;
+            document::save(path, html.as_bytes())?;
+            (
+                "Saved run sheet · Open the HTML file in a browser to print".into(),
+                false,
+            )
         }
         _ => return Err("Unknown export type.".into()),
     };

@@ -86,6 +86,7 @@ fn local_fills_preserve_the_hole_exclusion_and_exact_pause() {
                 region: 0,
                 mode: "fill".into(),
                 pattern: pattern.into(),
+                scale: 100,
                 angle: 37.,
                 spacing: 0.55,
                 length: 2.5,

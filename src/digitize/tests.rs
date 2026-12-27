@@ -920,6 +920,7 @@ fn zone(region: usize, mode: &str, pattern: &str) -> Zone {
         region,
         mode: mode.into(),
         pattern: pattern.into(),
+        scale: 100,
         length: 1.2,
         spacing: 0.66,
         angle: 33.,

@@ -19,12 +19,18 @@ fn main() -> Result<(), String> {
         Some(path) => Document::open(Path::new(path))?,
     };
     let catalogue = args.get(3).map(|p| Store::new(Path::new(p)));
-    println!("{}", bridge::init());
+    println!("{}", bridge::init_with_canvas(catalogue.as_ref()));
     println!("{}", bridge::image(&doc)?);
     for line in io::stdin().lock().lines() {
         let req: Request =
             serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         // An optional third argument keeps catalogue tests isolated from real user data.
+        if let Request::Surface { surface } = req {
+            let store = catalogue.as_ref().ok_or("Pass a catalogue directory.")?;
+            store.save_canvas(&surface)?;
+            println!("{}", serde_json::json!({"type":"canvasSaved"}));
+            continue;
+        }
         if let Request::Catalogue { command } = req {
             let store = catalogue.as_ref().ok_or("Pass a catalogue directory.")?;
             let reply = match command {
@@ -33,6 +39,9 @@ fn main() -> Result<(), String> {
                     doc = d;
                     Ok(reply)
                 }),
+                Command::Backup { keys } => store
+                    .backup(&Path::new(&args[2]).join("designs.loombook"), &keys)
+                    .and_then(|n| store.list(&format!("Backed up {n}"))),
                 Command::Import => {
                     let paths = std::fs::read_dir(Path::new(&args[2]).join("previous"))
                         .map_err(|e| e.to_string())?
@@ -61,9 +70,10 @@ fn main() -> Result<(), String> {
                 continue;
             }
             Request::Export { .. } => "JEF",
+            Request::Sheet { .. } => "html",
             Request::Save { .. } => "loom",
             Request::Svg { .. } => "svg",
-            _ => return Err("Expected slice, inspect, save, svg or export.".into()),
+            _ => return Err("Expected slice, inspect, save, sheet, svg or export.".into()),
         };
         let dir = args.get(2).ok_or("Missing destination folder.")?;
         let path = Path::new(dir).join(format!("design.{ext}"));

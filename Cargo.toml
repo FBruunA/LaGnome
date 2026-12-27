@@ -1,6 +1,6 @@
 [package]
 name = "lagnome"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2024"
 description = "Local embroidery digitizer and JEF exporter for the Janome Memory Craft 350E"
 default-run = "lagnome"
@@ -11,6 +11,7 @@ desktop = ["dep:wry", "dep:tao", "dep:rfd"]
 
 [dependencies]
 base64 = "0.22"
+crc32fast = "1"
 image = { version = "0.25.10", default-features = false, features = ["bmp","dds","exr","ff","gif","hdr","ico","jpeg","png","pnm","qoi","tga","tiff","webp"] }
 heifer = { version = "1.10", default-features = false, features = ["heic","avif"] }
 resvg = "0.51"

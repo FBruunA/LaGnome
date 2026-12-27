@@ -1,4 +1,32 @@
-# LaGnome 0.6.0 · Catalogue preview
+# LaGnome 1.0.0 · Validation report
+
+The release was checked with generated fixtures, real application builds, automated workflows and a visual review. This is a software test report. There has been no physical sew-out or moderated study with first-time users.
+
+## What passed in 1.0
+
+| Area | Evidence |
+| --- | --- |
+| Rust | 121 tests passed across the library, native recovery and integration suites. Both desktop and Android passed release Clippy with warnings treated as errors. |
+| Artwork and tracing | [Import checks](tests/imports.py) opened and digitized 20 examples, including rotation metadata, and rejected five malformed inputs. [Quality tests](tests/digitizing_quality.rs) exercise color separation, edges, holes and pattern geometry. Legacy tracing and pause positions have regression checks. |
+| Patterns and profiles | All 84 combinations passed the [profile suite](tests/profiles.py). Tests also cover local pattern sizes, returning areas to profile settings, single-thread mode and reopening projects. |
+| Machine instructions | [Independent decoding](tests/verify_jef.py) matched all 342,432 stitch coordinates and stop locations across 139 JEF exports, including 1,699 extra jump records. Seventeen invalid jobs were rejected. All 139 run sheets matched JEF point totals, spool order and section starts. |
+| Editor | The [desktop workflow](tests/ui.py) completed 123 slices in each of Chromium and WebKit. [Interaction regressions](tests/ux.py) and the [studio workflow](tests/studio_ui.py) cover keyboard actions, undo, busy states, multicolor selection, stickiness of area controls, print layouts, recovery and form errors. |
+| Canvas and photos | [Canvas checks](tests/canvas.py) verify six distinct surfaces, contrast feedback, invalid input, cancel, restart, reset and partial playback in Chromium, WebKit and the phone layout. [Photo checks](tests/fabric.py) exercise two-point calibration by pointer and keyboard, original comparison, finish, tilt, transfer cancellation, malformed input, PNG output and photo disposal. These operations caused no extra slice or project edit. |
+| Catalogue | The [catalogue](tests/catalogue.py) and [area](tests/areas.py) workflows passed in both desktop engines and the phone layout. A phone backup opened on desktop. A new copy backed up on desktop returned to Android with two duplicates and one addition. Names, favorites and older versions were preserved. |
+| Android | Twelve Rust adapter tests, both Java suites, a JNI smoke test and seven [phone and tablet layouts](android/test/phone.py) passed. Simulated failures include a disconnected drive, short reads, duplicate names and verification failures. The export draft retains the chosen name and drive during review. |
+| Practice designs | All five editable examples were restored from a backup and decoded after JEF export. Northern Lights opened at 9,964 stitches. Scallop changed the fjord to produce 9,783 stitches. Undo restored the original total. Blue Garden went from 6,069 to 5,708 stitches when Zigzag replaced Wave in the eight blue petals. |
+| Documentation | Tested embedded and offline guide navigation and search. Both HTML downloads passed four layout sizes in Chromium and WebKit with local images, working internal links and no network requests on load. The three-page PDF was rendered and reviewed. |
+
+## Native checks and limits
+
+- The universal Mac archive passed signature verification after extraction and contained x86-64 and ARM64 slices. The Apple silicon app opened the packaged Blue Garden with the expected six spools, five stops and 6,069 stitches. Native view state was checked through accessibility. The visual desktop checks used Chromium and WebKit.
+- The Windows x64 archive was extracted and compared with the build. Its GUI executable and WebView2 loader were inspected. No Windows or Intel Mac launch has been verified.
+- On an Android 15 emulator the signed APK updated the previous installation, retained the catalogue and restored a pending edit. Camera capture, the system picture picker, saving and reading a mockup PNG, backup import, a device-local canvas preference and a JEF export were exercised. An exported Zigzag sample matched all 5,708 desktop stitch positions and five stops. A WebView redraw issue seen after closing the catalogue was corrected and the affected transitions retested.
+- A physical Android phone, USB OTG transfer and a Janome Memory Craft 350E stitch-out still need testing. Mockups are visual estimates. Actual thread appearance, scale, coverage, trims, same-thread pauses and fabric movement require a test on stabilized scrap. See the [machine notes](MACHINE.md).
+
+[Reproduce the desktop checks](REFERENCE.md#reproduce-the-checks) · [Android build and verification](android/BUILD.md)
+
+## Previous report for 0.6.0
 
 The release passed 84 library tests, nine integration tests and ten Android adapter tests. Catalogue checks cover editable copies, exact duplicate detection, retaining earlier versions, saved favorites, disabled auto-add, damaged files, mixed imports and safe removal. The project still opens if the external original moves. A failed secondary copy leaves the verified external save intact.
 

@@ -3,6 +3,7 @@
 //! The position and size controls apply to the entire source rectangle.
 //! Geometry is produced in mm, then rounded once to JEF's 0.1 mm grid.
 //! All jumps and tie stitches are in the plan so the preview can display them.
+mod clip;
 mod fill;
 mod geometry;
 mod quantize;
@@ -114,6 +115,8 @@ struct Writer {
     bean: bool,
     max_len: f64,
     source: u8,
+    travel: Option<clip::Mask>,
+    cuts: Vec<f64>,
 }
 
 impl Writer {
@@ -159,15 +162,36 @@ impl Writer {
         self.prev = None;
     }
 
-    fn row(&mut self, line: &[Point], grid: &Raster, new_region: bool, same_ribbon: bool) {
+    fn row(
+        &mut self,
+        line: &[Point],
+        grid: &Raster,
+        new_region: bool,
+        same_ribbon: bool,
+    ) -> Result<(), String> {
         let start = line[0];
         let d = self.pos.dist(start);
-        let connect = !new_region
-            && (d < 0.15
-                || (same_ribbon && d <= 0.82)
-                || (d <= 5.0 && grid.inside(self.pos, start, self.source)));
+        let connect = if new_region || d > 5. {
+            false
+        } else if let Some(mask) = &mut self.travel {
+            mask.allows_link(self.pos, start, &mut self.cuts)?
+        } else {
+            // Preserve the original travel and pause indices in saved jobs.
+            d < 0.15 || (same_ribbon && d <= 0.82) || grid.inside(self.pos, start, self.source)
+        };
         if connect {
-            self.sew(start);
+            // A clipped decorative row can start barely one machine step
+            // from the previous endpoint. Skip that extra penetration only
+            // if the direct route to the first real bend is also safe.
+            let skip = match &mut self.travel {
+                Some(mask) if d < 0.21 && d > 0. => {
+                    mask.allows_link(self.pos, line[1], &mut self.cuts)?
+                }
+                _ => false,
+            };
+            if !skip {
+                self.sew(start);
+            }
         } else {
             self.finish();
             self.stitches.push(start.stitch(true));
@@ -197,6 +221,7 @@ impl Writer {
                 break;
             }
         }
+        Ok(())
     }
 
     fn paths(
@@ -227,7 +252,7 @@ impl Writer {
                 }
             }
             for (i, line) in g.into_iter().enumerate() {
-                self.row(&line, grid, *new_region || (separate && i == 0), i > 0);
+                self.row(&line, grid, *new_region || (separate && i == 0), i > 0)?;
                 *new_region = false;
                 if self.stitches.len() > MAX_COMMANDS {
                     return Err(COMPLEX.into());
@@ -272,6 +297,13 @@ impl Writer {
                     s.angle
                 },
                 smoothing: s.smoothing,
+                adaptive_trace: s.adaptive_trace,
+                precise_trace: s.precise_trace,
+                scale: if fixed(StyleField::Scale) {
+                    z.scale
+                } else {
+                    s.scale
+                },
                 length: if fixed(StyleField::Length) {
                     z.length
                 } else {
@@ -301,14 +333,26 @@ impl Writer {
             None => grid.contours(&region)?,
         };
         let mut new_region = true;
+        self.travel = None;
         if !matches!(s.mode.as_str(), "outline" | "bean") {
+            let scaled_motif = s.scale != 100
+                && matches!(
+                    s.pattern.as_str(),
+                    "wave" | "zigzag" | "scallop" | "honeycomb"
+                );
+            if s.adaptive_trace || new_fill(&s.pattern) || scaled_motif {
+                self.travel = clip::Mask::new(&loops)?;
+            }
             let top = fill::fill(&loops, s, false)?;
             if s.underlay && !top.is_empty() {
                 self.paths(fill::fill(&loops, s, true)?, grid, &mut new_region, false)?;
             }
             self.paths(top, grid, &mut new_region, false)?;
-            if matches!(s.pattern.as_str(), "crosshatch" | "diamond") {
+            if matches!(s.pattern.as_str(), "crosshatch" | "diamond" | "lattice") {
                 self.paths(fill::hatch(&loops, s)?, grid, &mut new_region, false)?;
+            }
+            if s.pattern == "lattice" {
+                self.paths(fill::lattice(&loops, s)?, grid, &mut new_region, false)?;
             }
         }
         if s.mode != "fill" && !(s.mode == "both" && region.replace_border && !new_region) {
@@ -649,6 +693,7 @@ fn sew_prepared(
     };
     let mut position = Point(0., 0.);
     let mut count = 0usize;
+    let mut unsewn = 0usize;
     for (layer, mut pending) in order.iter().zip(batches) {
         if pending.is_empty() {
             continue;
@@ -661,7 +706,10 @@ fn sew_prepared(
             bean: false,
             max_len: settings.length,
             source: layer.source as u8,
+            travel: None,
+            cuts: vec![],
         };
+        let mut missed = 0;
         while !pending.is_empty() {
             let nearest = pending
                 .iter()
@@ -678,6 +726,9 @@ fn sew_prepared(
             let start = writer.stitches.len();
             writer.region(&mut grid, region, settings)?;
             writer.finish();
+            if writer.stitches.len() == start {
+                missed += 1;
+            }
             // Count the ties with their own region, before splitting stops.
             if let Some(shape) = index.and_then(|i| shapes.get_mut(i)) {
                 for p in writer.stitches[start..].iter().filter(|p| !p.jump) {
@@ -695,6 +746,12 @@ fn sew_prepared(
         if count > MAX_COMMANDS {
             return Err(COMPLEX.into());
         }
+        // add_layer already warns when an entire color is empty. A tiny
+        // unfilled area can otherwise disappear silently beside a larger
+        // area on the same spool.
+        if !writer.stitches.is_empty() {
+            unsewn += missed;
+        }
         add_layer(&mut plan, layer, writer.stitches)?;
     }
     if !outline.is_empty() {
@@ -706,6 +763,8 @@ fn sew_prepared(
             bean: false,
             max_len: settings.length.min(2.5),
             source: 0,
+            travel: None,
+            cuts: vec![],
         };
         // Always jump to a new ring, including a hole in the same island.
         writer.outlines(&grid, &outline, settings.smoothing, &mut true, true)?;
@@ -729,6 +788,16 @@ fn sew_prepared(
             "No stitches remain. Enable a color, reduce cleanup, or increase the design size."
                 .into(),
         );
+    }
+    if unsewn > 0 && settings.needs_v4() {
+        let subject = if unsewn == 1 {
+            "1 kept area is".into()
+        } else {
+            format!("{unsewn} kept areas are")
+        };
+        plan.warnings.push(format!(
+            "{subject} too small for the selected stitches. Enlarge the design or review small areas in Trace."
+        ));
     }
     let (dx, dy) = apply_placement(&mut plan, settings);
     for [x0, y0, x1, y1] in shapes.iter_mut().filter_map(|s| s.bounds.as_mut()) {

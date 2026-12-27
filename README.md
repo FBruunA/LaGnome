@@ -1,67 +1,73 @@
-# <img src="ui/gnome.png" width="49" alt=""> LaGnome
+# <img src="ui/gnome.png" width="54" alt=""> LaGnome
 
-Turn a picture into a **Janome Memory Craft 350E** embroidery design on Windows, Mac or Android. LaGnome traces the shapes, suggests thread colors and shows you every stitch before you export a JEF file. Your artwork stays on your device.
+Turn a picture into embroidery for the **Janome Memory Craft 350E**. LaGnome traces your artwork, plans the stitch path and adds a stop for each thread change. You can edit one petal or every blue area, check the result on your own shirt and save a JEF for the machine. Everything runs on your device.
 
-**[Windows x64 ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Windows-x64.zip)** &nbsp; · &nbsp; **[Mac · Apple silicon and Intel ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-macOS-Universal.zip)** &nbsp; · &nbsp; **[First project](docs/first-project.md)** &nbsp; · &nbsp; **[Print the quick start ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Quick-Start.pdf)**
+**LaGnome 1.0.0** &nbsp; · &nbsp; [Release notes](https://github.com/FBruunA/LaGnome/releases/tag/v1.0.0) &nbsp; · &nbsp; [First project](docs/first-project.md) &nbsp; · &nbsp; [Printable quick start](docs/LaGnome-Quick-Start.pdf) &nbsp; · &nbsp; [Android guide](android/README.md)
 
-**[Android preview · Download APK ↓](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-Android-arm64.apk)** &nbsp; · &nbsp; **[Phone and USB guide](android/README.md)** &nbsp; · &nbsp; Android 10 or later, 64-bit ARM. Pick a picture from Gallery and send the finished JEF to a connected drive. Physical USB and machine testing are still pending.
-
-Both desktop ZIPs include a practice design and guides. Extract the whole ZIP first. On Windows, keep the files together and run **LaGnome.exe**. On a Mac, open **LaGnome.app**. The green GitHub **Code** button downloads the source files.
-
-> **Preview release · [v0.6.0-preview.1](https://github.com/FBruunA/LaGnome/releases/tag/v0.6.0-preview.1)**
-> Windows is unsigned. The Mac app is ad hoc signed and has not been notarized. Your operating system may block the app. A physical MC350E stitch-out, an Intel Mac launch and a Windows launch still need verification. Check the hoop with the machine’s **Trace** key and test on stabilized scrap first.
-
-![Blue Garden in LaGnome. All eight blue petals share a Wave fill. The lighter petals, leaves and centers have their own patterns.](docs/images/blue-garden.png)
-
-## Keep designs in the Catalogue
-
-![Stitched thumbnails, threads and sizes for four example designs in the Catalogue](docs/images/catalogue.png)
-
-Open **Catalogue** in the desktop toolbar or **Files → Catalogue** on Android. Choose **Save current** to name a version with your latest edits, or **Import projects** to add existing `.loom` files. Select a thumbnail to pick up where you left off.
-
-**Auto-add** is on by default. When you save a project or successfully export or transfer a JEF, LaGnome keeps an editable copy in this device’s offline catalogue. Use **Save project** for a separate backup.
-
-[Find designs and keep different versions](docs/first-project.md#save-and-reopen-a-design) · [Use the Catalogue on Android](android/README.md#keep-designs-on-your-phone)
-
-## Choose what sews
-
-Open **Trace → Simplify trace** to compare the area count before and after cleanup. Choose a shape or color to **Keep**, **Skip**, **Keep only** or **Change color**. Use **Background → Keep** if the app removed a part you wanted. Turn on **Black outline** for the selection or for the whole design in **Setup**.
-
-[Follow the illustrated project guide](docs/first-project.md#clean-up-a-trace) · [Try it on your phone](android/README.md#clean-up-a-trace)
-
-Older projects keep their trace. Save a copy before choosing **Retrace with improved colors**. Use LaGnome 0.5 or later to open projects with new tracing or area edits.
-
-## Try it with the blue petals
-
-1. Choose **Open** and select **Blue-Garden.loom** from the extracted folder. You can also [download the example separately](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/Blue-Garden.loom).
-2. In **Zones**, click **Blue**. The number **8** tells you that all eight petals of the middle flower are selected.
-3. Choose **Zigzag**, then **Preview stitches**. Only the eight selected petals change. **Undo** brings back Wave.
-
-The original example has **6,069 stitches, six spools and five stops**. Open **Threads** to see the order. The first spool goes on before sewing, so six colors need five changes.
-
-## Make your own
-
-| If you want to… | Start here |
+| Download | Getting started |
 | --- | --- |
-| Turn a logo into stitches | **Open** a clean PNG or SVG. Pick the hoop in **Setup**, then try **Bold logo**. |
-| Use one thread and keep the details | Enable **Single thread**. Switch it off to restore your multicolor setup. |
-| Use the same fill on several colors | In **Zones**, turn on **Select multiple**, choose the swatches and pick a pattern. |
-| Change a pattern and keep the density | Choose a fill such as **Wave**. Your fabric profile still controls the other settings. |
-| See all eight fills | Click **? → Pattern sampler**. Save any current work first. |
-| Send a design to the 350E | **Save project** keeps a working copy. **Export JEF** makes the machine file. Follow the [USB steps](docs/first-project.md#take-the-design-to-the-350e). |
+| [**Windows x64**](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-Windows-x64.zip) | Extract the whole ZIP. Run **LaGnome.exe** with **WebView2Loader.dll** beside it. |
+| [**Mac · Apple silicon and Intel**](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-macOS-Universal.zip) | Extract the ZIP and open **LaGnome.app**. Requires macOS 12.3 or later. |
+| [**Android · ARM64**](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-Android-arm64.apk) | Open the APK on an Android 10 or later phone or tablet. See [installation and USB transfer](android/README.md). |
+| [**Five practice projects**](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-Starter.loombook) | Choose **Catalogue → Import** on desktop or **Saved → Import** on Android. Both desktop ZIPs include this collection. |
 
-## Guides and support
+> Windows is unsigned. The Mac app is ad hoc signed and unnotarized. Your operating system may block it. Keep system protections enabled. [Check download hashes](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/SHA256SUMS.txt) or [build from source](REFERENCE.md#native-builds).
 
-- **[First project](docs/first-project.md)** walks you through installation, the example, your own image and common problems.
-- **[Printable quick start](docs/LaGnome-Quick-Start.pdf)** gives you two pages to keep next to the machine.
-- **[Offline 350E guide](https://github.com/FBruunA/LaGnome/releases/download/v0.6.0-preview.1/LaGnome-350E-Guide.html)** opens in a browser after downloading. The same searchable guide is in the app under **Janome 350E guide** or **F1**.
-- **[Machine notes](MACHINE.md)** cover hoop dimensions, file limits, experimental same-thread pauses and Janome’s instructions.
-- **[Report a problem](https://github.com/FBruunA/LaGnome/issues/new)** with the app version, operating system, hoop, steps and expected result. The issue tracker is public. Leave out personal artwork and identifying details.
+![Northern Lights on the hoop. The canvas picker previews the stitched design and thread colors on a different fabric.](docs/images/canvas.png)
+
+## Start with one change
+
+Open [**Blue-Garden.loom**](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/Blue-Garden.loom) from the extracted folder or choose **Blue Garden** from the practice collection. On Android it opens on a fresh install.
+
+1. Choose **Zones → Blue** to select all eight blue petals. On a phone you can also tap **Try a fill** on the sample.
+2. Pick **Zigzag**, then **Done** to return to the preview. Only the center flower changes.
+3. Choose **Undo** to get Wave back. The stitch count goes from **5,708** back to **6,069**. Open **Run sheet** to see six spools and five stops.
+
+![Blue Garden with all eight blue petals selected. The leaves and side flowers use their own patterns.](docs/images/blue-garden.png)
+
+## Make it yours
+
+| What you want to do | Where to start |
+| --- | --- |
+| Use a logo or illustration | **Open** a PNG, JPEG, SVG or [another supported format](REFERENCE.md#input-and-project-limits). On Android choose **Gallery** or **Files**. |
+| Clean up the background | In **Trace**, compare **Original** with the shapes. Use **Simplify trace** to reduce fragments. **Keep**, **Skip** and **Keep only** let you refine the result. |
+| Sew one color or change a few areas | **Single thread** keeps the separate shapes. In a multicolor design, select an area or color and choose **Change color**. Add a **Black outline** to a selection or the full design. |
+| Keep density while changing a fill | Choose a profile such as **Bold logo**, then try **Wave**. Use **Pattern size** to adjust the repeat in supported fills. **Zones** lets you make local exceptions. |
+| Compare the twelve fills | Open **Pattern sampler** under **?** on desktop or **Files → Sample designs** on Android. Try Grain, Herringbone, Lattice and Steps. |
+| Check thread contrast | Choose **Canvas** for plain, cotton, linen, denim, knit or toweling. Pick a swatch, enter a hex color or mix one. Your device remembers the last applied canvas. The stitch settings stay the same. |
+
+## See it on a shirt
+
+![LaGnome's Try on fabric workspace showing Blue Garden on the sample sweatshirt](docs/images/try-on-fabric.png)
+
+Open **Try on fabric** when you want a mockup. Start with the sample, choose a garment photo or use the camera on Android. Drag the design into place, adjust the angle and try different thread finishes. For a closer size estimate, include a ruler in the photo and choose **Match a known size**.
+
+**Save mockup PNG** creates a picture. The preview uses the planned stitch paths. Photo placement leaves the project dimensions and JEF unchanged. Closing the preview clears the garment photo from the editor.
+
+## Keep editable designs
+
+**Catalogue** on desktop and **Saved** on Android hold local copies with the artwork and stitch settings. Use **Save current** to name a version or star a favorite. With **Auto-add** on, saving a project or successfully exporting a JEF keeps an editable copy here.
+
+![Local catalogue with previews, thread colors, sizes and favorites](docs/images/catalogue.png)
+
+- **Save project** keeps a separate `.loom` file. A temporary draft can recover unsaved edits after an interruption.
+- **Back up** saves the entire collection, favorites or filtered results to one `.loombook`. Choose **Import** on another device to restore the projects. The backup includes your artwork. Store it privately outside the app.
+- Old projects retain their original tracing method. Save a copy before retracing. Use **1.0 or later** on every device that edits new version 4 projects.
+
+## Sew a test first
+
+Choose your hoop, review **Design checks** and use **Export JEF**. Only the `.JEF` file goes to the 350E. Confirm hoop clearance with the machine’s **Trace** function and sew on stabilized scrap before using the final cloth.
+
+A physical 350E stitch-out, an actual USB transfer from a phone, and launches on Windows and Intel Macs still need verification. Extra pauses that keep the same thread are experimental. See the [validation report](AUDIT.md).
+
+- [Walk through your first project](docs/first-project.md) or [download the printable steps](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-Quick-Start.pdf).
+- Open the searchable **350E guide** in the app, press **F1** on desktop, or download the [machine guide](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-350E-Guide.html) and [phone guide](https://github.com/FBruunA/LaGnome/releases/download/v1.0.0/LaGnome-Android-Guide.html) for offline use.
+- Check the [hoop, stitch limits and Janome references](MACHINE.md) or [report an issue](https://github.com/FBruunA/LaGnome/issues/new). Leave personal artwork and identifying details out of public reports.
 
 ## For developers
 
-LaGnome uses Rust for tracing, stitch planning and JEF export. The desktop interface runs in a native webview. See [Android builds and tests](android/BUILD.md) for the phone app.
+The Rust engine handles tracing, stitch planning, JEF export and the catalogue. The desktop apps use a native webview. Android shares the engine through JNI.
 
-[Build and test](REFERENCE.md#native-builds) · [Formats and settings](REFERENCE.md) · [Validation report](AUDIT.md) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
+[Technical reference](REFERENCE.md) · [Build desktop](REFERENCE.md#native-builds) · [Build Android](android/BUILD.md) · [Test instructions](REFERENCE.md#reproduce-the-checks) · [Artwork](docs/design-assets.md) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
 LaGnome is an independent project with no affiliation with Janome.

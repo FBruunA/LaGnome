@@ -20,6 +20,7 @@
 * { box-sizing: border-box }
 body, h2, p { margin: 0 }
 body { display: flex; flex-direction: column; height: 100vh; background: var(--paper); overflow: hidden }
+html:not(.desktop) .desktopOnly { display: none !important }
 [hidden] { display: none !important }
 button, select, input { font: inherit; color: inherit; padding: 0; border: 0; margin: 0; border-radius: 0; background: transparent; appearance: none; -webkit-appearance: none }
 button, select, input[type="checkbox"], input[type="range"] { cursor: pointer }
@@ -355,6 +356,32 @@ dialog h2 { font-size: 16px }
 #layers .pauseBox label.check { margin-top: 6px }
 .planRow > span { text-align: left; white-space: normal; line-height: 1.4 }
 .planRow > span small { display: block; font-weight: 400 }
+/* The order in the JEF file can differ from the editable layer list. */
+#showSheet { width:100%; margin-top:10px; padding:6px; background:var(--wash); color:var(--teal); box-shadow:none; font-weight:600 }
+#showSheet:hover { background:#d0e9e1 }
+.sheetAlert, .sheetReady { padding:9px 11px; border-radius:8px; line-height:1.45; margin-bottom:12px }
+.sheetReady { display:flex; gap:9px; color:#155f52; background:#e9f5ef }
+.sheetAlert { color:#81480d; background:#fff0d6 }
+.sheetSummary { background:#eff5f2; padding:13px 15px; border-radius:10px; color:#324e49; line-height:1.5 }
+.sheetSummary strong { display:block; font-size:15px; color:var(--ink); overflow-wrap:anywhere }
+.sheetSummary>div { display:flex; flex-wrap:wrap; gap:5px 16px; border-top:1px solid #d6e0d9; margin-top:9px; padding-top:9px; font-size:12px; font-weight:600 }
+.sheetSections { margin:7px 0 11px }
+.sheetHint { color:var(--secondary); font-size:13px }
+.sheetHint+.sheetAlert { margin:11px 0 0 }
+.sheetSections .planRow { min-height:57px; gap:10px; padding:7px 6px; border-bottom:1px solid var(--line); border-radius:0 }
+.planRow .sameSpool { color:#99530e }
+.planRow .stepRange { text-align:right; margin-left:auto; flex:none }
+.planRow .stepNumber { min-width:17px; color:var(--secondary); text-align:center; font-weight:600 }
+.planRow .icon { width:14px; color:var(--teal) }
+.sheetSave { display:flex; align-items:center; gap:18px; margin:18px -19px -19px; padding:13px 19px; border-top:1px solid var(--line); position:sticky; bottom:-19px; background:white }
+.desktop #modalBody:has(.sheetSave) { scroll-padding-bottom:72px }
+.sheetSave span { font-size:12px; color:var(--secondary) }
+#saveSheet { min-height:38px; padding:0 13px }
+@media(max-width:440px) {
+  .sheetSections .planRow { gap:8px; padding-inline:0 }
+  .sheetSections .planRow .icon { display:none }
+  .sheetSummary>div { display:grid; grid-template-columns:1fr 1fr }
+}
 
 /* The counter shows a localized count. Its input accepts raw digits too. */
 .player .controls { height: 52px }
@@ -555,6 +582,300 @@ input[type=checkbox]:indeterminate:before{transform:translateX(7px)}
 .selectTiny p{margin:4px 0}
 #traceTools{gap:1px;padding:3px}
 @media (max-width:1010px){#traceTools button{padding-inline:6px}#traceTools .icon{display:none}}
+/* Fabric selection is shared by the desktop and phone workspaces. */
+.desktop #canvasFabric { font-size:12px; font-weight:550; padding-inline:8px; color:var(--ink) }
+#canvasFabric i { display:block; width:17px; height:17px; border-radius:5px; background:var(--fabric-color,#fbfaf4); box-shadow:inset 0 0 0 1px #172e2b55 }
+.surfacePreview { margin:13px 0; overflow:hidden; border-radius:10px; border:1px solid var(--border) }
+#surfacePreview { width:100%; display:block }
+.surfaceTitle, .surfaceTitle label,.surfaceActions,#mixCanvas label { display:flex; gap:9px; align-items:center }
+.surfaceTitle { justify-content:space-between; margin-block:12px 6px; min-height:27px }
+#modalBody .surfaceTitle h3 { margin:0 }
+.surfaceTitle label { font-size:12px; color:var(--secondary) }
+#canvasHex { width:89px; padding:6px; border:1px solid var(--border); border-radius:7px; color:var(--ink); font-size:13px; font-weight:600; text-align:center; user-select:text; -webkit-user-select:text }
+#canvasHex[aria-invalid=true] { border-color:#a43320 }
+#canvasHexHint { color:#a43320; margin:4px 0 }
+#fabricChoices, #canvasColors { display:grid; gap:7px }
+#fabricChoices { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#fabricChoices button { border:1px solid var(--border); padding:4px; display:flex; flex-direction:column; gap:3px; font-size:12px; font-weight:600 }
+#fabricChoices button.active { box-shadow:inset 0 0 0 1px var(--teal); border-color:var(--teal) }
+#fabricChoices canvas { width:100%; height:32px; border-radius:4px }
+#canvasColors { grid-template-columns:repeat(12,minmax(0,1fr)); padding:3px }
+#canvasColors button { min-width:0; box-shadow:inset 0 0 0 1px #152b2526; min-height:32px }
+#canvasColors button:hover { transform:translateY(-1px) }
+#canvasColors button.active { outline:2px solid var(--teal); outline-offset:1px }
+#canvasColors button:focus-visible { outline:3px solid #185591; outline-offset:1px }
+#canvasColors button:not(.active) .icon { display:none }
+#canvasColors .icon { stroke-width:2.5 }
+#mixCanvas { margin:12px 0 }
+#mixCanvas summary { cursor:pointer; padding:4px 0; font-size:13px; font-weight:600; color:var(--teal) }
+#mixCanvas label { margin-top:7px; color:var(--secondary) }
+#mixCanvas input { width:68%; height:24px; margin-left:auto; appearance:auto; accent-color:var(--teal) }
+#mixCanvas output { width:31px; text-align:right }
+.surfaceActions { padding-top:14px; border-top:1px solid var(--line) }
+.surfaceActions button { min-height:36px; padding-inline:14px }
+.surfaceActions .text { margin-right:auto }
+@media(max-width:500px){
+  #canvasColors { grid-template-columns:repeat(6,minmax(0,1fr)) }
+  #canvasColors button { min-height:38px }
+  .surfaceActions button { min-height:42px; padding-inline:11px }
+  .surfaceActions .text { padding-inline:4px }
+  #mixCanvas summary { padding-block:8px }
+}
+
+
+/* Desktop studio. The phone keeps its own navigation and touch targets. */
+.desktop {
+  --ink:#192f37;
+  --secondary:#4d625f;
+  --dim:#586e68;
+  --teal:#08685d;
+  --border:#c9d6d1;
+  --line:#dce5e1;
+  --paper:#fdfefd;
+  --wash:#e1f2eb;
+}
+.desktop .toolbar { padding-inline:17px; gap:5px; background:#fffdf7; border-bottom-color:#cfdbd6 }
+.desktop .toolbar .button { font-weight:500; padding-inline:11px; height:37px }
+.desktop .brand { letter-spacing:-.95px; gap:7px; color:#19333b }
+.desktop .toolbar .divider { height:24px; margin-inline:6px }
+.desktop .toolbar .document { margin-inline:9px; gap:8px }
+.desktop #filename { color:#354f48; font-weight:500 }
+.desktop .toolbar .machine { margin:0 6px 0 0; padding:0 7px; font-size:12px }
+.desktop #slice { color:var(--teal); box-shadow:inset 0 0 0 1px #b3ccc2; font-weight:600 }
+.desktop #tryFabric { color:#764329; background:#fbf0df; box-shadow:inset 0 0 0 1px #ecd8bf; font-weight:550 }
+.desktop #tryFabric:hover { background:#f5e1c4 }
+.desktop #export { padding-inline:17px; height:38px; background:#07695e; font-weight:650; margin-left:3px }
+.desktop #export:hover { background:#075348 }
+.desktop .openArtwork, .desktop .tryFillLabel { display:none }
+.desktop .toolbar:has(#sample:not([hidden])) #open { background:#e2f1e9; color:#075d51; font-weight:600 }
+.desktop .toolbar:has(#sample:not([hidden])) #open:hover { background:#cfeadc }
+@media(min-width:1210px) and (max-width:1290px), (min-width:1350px) {
+  .desktop .toolbar:has(#sample:not([hidden])) .openArtwork { display:inline }
+}
+.desktop main { background:#dfe6e2 }
+.desktop #viewport {
+  background:radial-gradient(circle,#304b4121 .72px,transparent 1px) 0 0/14px 14px,
+    radial-gradient(ellipse at 52% 46%,#f1f3ef 0,#e6ebe7 68%,#dfe5e1);
+}
+.desktop .floating { border-color:#cdd8d3; padding:4px; background:#fff; box-shadow:0 1px 3px #1c3e3410,0 4px 11px #1c3e340d; border-radius:11px }
+.desktop .viewmode, .desktop .toggles { top:32px; min-height:41px }
+.desktop .viewmode button { padding-inline:13px; font-size:13px; min-height:31px; font-weight:500; border-radius:7px }
+.desktop .viewmode button.active { color:#fff; font-weight:630; background:var(--teal); box-shadow:0 1px 3px #17372e22 }
+.desktop .toggles .divider { height:18px; margin:0 3px }
+.desktop #compare { gap:6px; padding-inline:9px; font-size:12px; font-weight:590; color:var(--teal) }
+.desktop #compare[hidden]+.divider { display:none }
+.desktop #compare.active { color:white; background:var(--teal) }
+.desktop .zoom { bottom:9px }
+.desktop #traceTools { min-height:40px; padding:4px }
+.desktop #dimensions { left:35px; bottom:14px; padding:4px 9px; color:#304c45; background:#ecf0eced; font-size:12px; font-weight:520; border-radius:6px }
+.desktop #runSteps { flex-direction:column; gap:6px; top:calc(50% + 13px); max-height:calc(100% - 155px); left:39px; transform:translateY(-50%); overflow:auto; scrollbar-width:thin; padding:7px; border-radius:14px }
+.desktop #runSteps button { min-width:28px; min-height:28px; border-radius:9px; font-size:12px; font-weight:650; color:var(--teal) }
+.desktop #runSteps [data-step] { background:var(--spool); color:var(--number); box-shadow:inset 0 0 0 1px #172e2b26,inset 0 1px #ffffff38 }
+.desktop #runSteps [aria-current] { outline:1.6px solid var(--teal); outline-offset:1.5px }
+.desktop #runSteps [aria-current][data-all-steps] { background:var(--wash); outline:none }
+.desktop #runSteps button:is(:hover,:focus-visible) { outline:2px solid #222f34; outline-offset:1.5px }
+.desktop #runSteps:has(:nth-child(11)) { gap:4px; padding-block:6px }
+.desktop #stepHint,.desktop #seekHint { position:absolute; border-radius:8px; padding:7px 10px; background:#19333b; color:white; font-size:12px; line-height:1.55; pointer-events:none; z-index:2; box-shadow:0 4px 12px #112a2221 }
+.desktop #stepHint { left:92px; transform:translateY(-50%) }
+.desktop #seekHint { bottom:40px; white-space:nowrap; transform:translateX(-50%) }
+.desktop #splitHandle { position:absolute; top:78px; bottom:54px; width:32px; transform:translateX(-50%); cursor:ew-resize; touch-action:none }
+.desktop #splitHandle::before { content:''; position:absolute; inset:0 15px; border-radius:2px; background:#fff; box-shadow:0 0 0 1px #153a39b3 }
+.desktop #splitHandle i { position:absolute; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:32px; height:32px; background:var(--teal); border:2px solid #fff; border-radius:50%; box-shadow:0 2px 6px #193a3544; color:white }
+.desktop #splitHandle:focus-visible { outline:none }
+.desktop #splitHandle:focus-visible i { outline:3px solid #183b35; outline-offset:1px }
+.desktop #splitHandle span { position:absolute; top:24px; padding:3px 7px; color:white; background:#19333be6; font-size:11px; font-weight:600; border-radius:5px; pointer-events:none }
+.desktop #splitHandle span:first-child { right:25px }
+.desktop #splitHandle span:last-child { left:25px }
+.desktop #splitHandle[data-side=left] span:first-child,.desktop #splitHandle[data-side=right] span:last-child { display:none }
+.desktop aside { width:clamp(347px,27.5vw,398px); border-left-color:#bdcec7; box-shadow:-2px 0 7px #233a3106; z-index:1 }
+.desktop .tabs { gap:3px; padding:8px 11px; height:55px; background:#f6faf8 }
+.desktop .tabs button { border-radius:8px; padding-inline:8px; gap:6px; font-size:13px; font-weight:550 }
+.desktop .tabs button.active { background:var(--teal); color:#fff; font-weight:620; box-shadow:0 1px 3px #19342618 }
+.desktop .tabs button.active .count { background:#ffffff27; color:#fff }
+.desktop .tabs button.active:after { display:none }
+.desktop .tabs button[data-panel=sequence] .icon { display:block }
+.desktop .tabs .count { font-size:11px; font-weight:550; white-space:nowrap; padding:2px 6px; color:#446258; background:#e4eeea }
+.desktop .panel { scroll-padding-top:8px }
+.desktop .panel section { padding-inline:19px }
+.desktop .heading h2, .desktop #profiles .row>label { font-size:14px; letter-spacing:-.25px; font-weight:665 }
+.desktop .heading button { margin-right:0 }
+.desktop #profileGuide { margin-right:auto }
+.desktop #profileHint { margin-top:6px; color:#435e56 }
+.desktop #profiles #profileZones { color:#405c55 }
+.desktop #profiles .select { width:66% }
+.desktop #profiles .quickOptions { display:block; margin-top:8px; padding-top:5px; border-top:1px solid var(--line) }
+.desktop #profiles .quickOptions .check, .desktop #profiles .borderOption {
+  justify-content:flex-start; font-size:13px; font-weight:500; margin:0; gap:9px; min-height:30px; color:#354843;
+}
+.desktop #profiles .quickOptions input { margin-left:auto; width:34px }
+.desktop #profiles .quickOptions input:checked:before { transform:translateX(14px) }
+.desktop #profiles .quickOptions .icon { width:17px; height:17px; color:#46655c }
+.desktop #profiles .borderOption:before { margin-inline:1px; border-color:#223638; width:11px; height:11px }
+.desktop #profiles .check:has(input:checked) { color:var(--teal); font-weight:600 }
+.desktop .traceLinks { display:grid; grid-template-columns:1fr 104px; gap:7px; margin-top:7px }
+.desktop #reviewTrace,.desktop #quickSimplify { margin:0; min-height:35px; font-size:12px; font-weight:615; color:#075f55 }
+.desktop #reviewTrace:hover,.desktop #quickSimplify:hover { background:#d4ede4 }
+.desktop .panel .text:hover { background:var(--wash) }
+.desktop .panel input[type=checkbox]:not(:checked):not(:indeterminate) { background:#9caea8 }
+.desktop .number, .desktop .select select, .desktop .stepper { color:var(--ink); background:white }
+.desktop #hoops { gap:7px }
+.desktop #hoops button { position:relative; border-radius:9px; font-size:13px; column-gap:5px; height:57px; padding-block:5px }
+.desktop #hoops small { font-size:11.5px; font-weight:500 }
+.desktop #hoops button i { transform:scale(.8); grid-column:1; grid-row:1 }
+.desktop #hoops button.active { color:#054f46; background:#e1f3eb; box-shadow:inset 0 0 0 1.6px #0f7a6b }
+.desktop #hoops button.active small { font-weight:600 }
+.desktop #modes .active { color:#fff; background:var(--teal) }
+.desktop #advanced summary { color:#314e48 }
+.desktop #setup #expert { box-shadow:0 -4px 12px #112c230a; background:#f9fbfa }
+.desktop #zonePanel { scroll-padding-top:94px }
+.desktop #zonePanel #zoneSelection { padding:0 16px 16px; background:#f7fbf9 }
+.desktop #zoneSelection .selectionActions, .desktop #zoneSelection>.heading {
+  position:sticky; z-index:2; margin-inline:-16px; padding-inline:16px; background:#f7fbf9;
+}
+.desktop #zoneSelection .selectionActions {
+  top:0; gap:4px; padding-block:7px; height:46px; margin-bottom:0; background:#e9f4f0;
+  border-bottom:1px solid #d5e6de;
+}
+.desktop #zoneSelection .selectionActions button { flex-shrink:0; margin-right:0; padding-inline:5px; gap:3px; font-size:12px }
+.desktop #zoneSelection .selectionActions #sameColor {
+  min-width:0; flex-shrink:1; white-space:normal; line-height:1.12; background:#d9ede5;
+}
+.desktop #zoneSelection .selectionActions #sameColor:hover { background:#c7e4d8 }
+.desktop #zoneSelection .selectionActions #pickAgain { margin-right:auto; padding-left:0 }
+.desktop #pickAgain>.icon { display:none }
+.desktop #pickAgain span { transform:rotate(180deg) }
+.desktop #zoneSelection .selectionActions #finishZone { padding-inline:10px; height:31px; min-height:31px }
+.desktop #finishZone .icon { width:15px; height:15px }
+.desktop #zoneSelection .selectionActions #clearPick { color:#435d56 }
+.desktop #clearPick .compactClear { display:none }
+.desktop #zoneSelection>.heading { top:46px; min-height:38px; margin-bottom:0; padding-top:5px; padding-bottom:3px }
+.desktop #zoneSelection #zoneTitle { font-size:14px; letter-spacing:-.15px }
+.desktop #zonePanel #zoneMeasures { margin-top:0; font-size:12.5px }
+.desktop #zoneSelection #areaColor { min-height:40px }
+.desktop #patternTiles { gap:6px; margin:9px 0 }
+.desktop #patternTiles button { min-height:54px; font-size:11.5px; font-weight:500; letter-spacing:-.2px; padding-inline:0 }
+.desktop #patternTiles [data-motif-choice=herringbone] { font-size:11px }
+.desktop #patternTiles button.active { background:var(--teal); color:white; font-weight:600 }
+.desktop #patternTiles button.active svg { color:white }
+.desktop #zoneColors button b { padding:1px 5px; border-radius:5px; background:#eef4f1; font-weight:600 }
+.desktop #zoneColors button[aria-pressed=true] b { background:var(--teal); color:#fff }
+.desktop #zoneColors button[aria-pressed=true] { box-shadow:inset 0 0 0 .6px var(--teal); background:#e2f2eb; font-weight:600; color:#064e43 }
+.desktop #zonePanel .notes { color:#405c56 }
+.desktop .panel .number:hover, .desktop .panel .select select:hover { box-shadow:inset 0 0 0 1px #53988c }
+.desktop #browsePatterns { margin:0 10px 0 auto; gap:5px }
+.desktop body:has(#sample:not([hidden])) #browsePatterns { background:#e3f2eb; padding:4px 9px; color:#075d51 }
+.desktop body:has(#sample:not([hidden])) #browsePatterns:hover { background:#cfeadc }
+.desktop body:has(#sample:not([hidden])) #browsePatterns .patternsLabel { display:none }
+.desktop body:has(#sample:not([hidden])) #browsePatterns .tryFillLabel { display:inline }
+.desktop .player { background:white; border-top-color:#bdcec7 }
+.desktop .playheadDetails { align-items:center; min-height:32px; padding:0 20px 8px; gap:13px }
+.desktop #playheadInfo { line-height:1.35; color:#4c615c }
+.desktop #viewHint { color:#3e5b55; line-height:1.35 }
+.desktop #viewHint:not([hidden])+#playheadInfo, .desktop .player:has(#goToStitch:focus) #viewHint { display:none }
+.desktop .player:has(#goToStitch:focus) #playheadInfo { display:inline }
+.desktop #showSheet { margin-bottom:8px }
+.desktop #zoneLink, .desktop #noShapes { margin-right:0 }
+.desktop #zoneColors button:hover { border-color:#4b9d88; background:#e9f5ef }
+.desktop #pinCount { font-weight:550; color:#536b63 }
+.desktop #openSheet { min-height:26px; padding:3px 8px; background:#e9f4ed; font-size:12px; font-weight:650; margin-right:0 }
+.desktop #openSheet:hover { background:#d5eee4 }
+.desktop .stats { height:42px; background:#f6faf8; gap:clamp(15px,2.4vw,36px); border-top-color:#dbe4de }
+.desktop .stats b { font-size:13px; font-weight:645 }
+.desktop .stats .icon { color:#3e6e64 }
+.desktop #status { font-weight:600; padding-inline:8px; min-height:30px }
+.desktop #status .icon { color:inherit }
+.desktop #track { height:14px; border-radius:5px }
+@media(max-width:1460px) {
+  .desktop .toolbar .wide { display:none }
+  .desktop .toolbar .machine { margin:0; padding:0 3px }
+  .desktop .toolbar .button { padding-inline:9px }
+  .desktop .toolbar .divider { margin-inline:4px }
+}
+@media(max-width:1290px) {
+  .desktop .toolbar { padding-inline:13px; gap:3px }
+  .desktop #sample,.desktop #save .saveLabel { display:none }
+  .desktop .toolbar #save { padding:0; min-width:35px }
+  .desktop .toolbar #save .icon { margin:0 }
+  .desktop .toolbar .document { margin-inline:4px }
+}
+@media(max-width:1150px) {
+  .desktop .toolbar .machine span,.desktop #slice span { display:none }
+  .desktop .toolbar .machine,.desktop .toolbar #slice { min-width:34px; padding:0 }
+  .desktop .toolbar .button { padding-inline:7px }
+  .desktop .brand { font-size:20px; gap:4px; margin-right:0 }
+  .desktop .toolbar #mascot { height:42px; width:42px }
+  .desktop .toolbar #export { padding-inline:11px }
+  .desktop aside { width:342px }
+  .desktop .panel section { padding-inline:16px }
+  .desktop .viewmode button { padding-inline:9px; font-size:12px }
+  .desktop .toggles,.desktop .zoom { right:12px }
+  .desktop .viewmode,.desktop #traceTools { left:32px }
+  .desktop #runSteps { left:31px; padding:6px; gap:5px }
+  .desktop #stepHint { left:81px }
+  .desktop #dimensions { left:28px; font-size:11.5px; max-width:calc(100% - 208px) }
+  .desktop .playheadDetails { padding-inline:13px; gap:9px }
+  .desktop .stats { padding-inline:15px; gap:18px }
+  .desktop .tabs button { padding-inline:6px }
+}
+@media(max-height:820px) {
+  .desktop .tabs { height:48px; padding-block:5px }
+  .desktop .stats { height:38px }
+  .desktop .playheadDetails { padding-bottom:5px; min-height:30px }
+}
+@media(max-height:760px) {
+  .desktop #runSteps:has(:nth-child(11)) { gap:3px; padding-block:5px }
+  .desktop #runSteps:has(:nth-child(11)) button { min-height:23px; border-radius:7px }
+  .desktop .sheetSummary { padding:9px 13px }
+  .desktop .sheetSummary>div { margin-top:5px; padding-top:5px }
+  .desktop .sheetSections .planRow { min-height:47px; padding-block:4px }
+  .desktop .sheetSave { margin-top:11px; padding-block:10px }
+  .desktop #modalBody .sheetSummary+h3 { margin-top:10px; margin-bottom:3px }
+  .desktop .sheetSections { margin-block:3px 6px }
+  .desktop #profiles .quickOptions { margin-top:5px; padding-top:3px }
+  .desktop #hoops button { height:47px; padding:3px 1px; gap:0 4px }
+  .desktop #hoops button i { transform:scale(.7) }
+  .desktop #hoops button span { grid-column:1 / -1; font-size:11.5px }
+  .desktop #hoops small { font-size:11px }
+}
+
+
+/* Profile and pattern guides. Keep native selectors for quick changes. */
+#profiles .row:first-child { gap:5px }
+#profiles .row:first-child .select { margin-left:auto }
+#profileGuide { margin:0; min-width:27px; min-height:28px; padding:0 }
+#profileGuide .icon { width:17px; height:17px }
+#browsePatterns { margin:0 12px 0 auto; padding:1px 5px }
+#browsePatterns .icon { width:16px; height:16px }
+.choiceNote { line-height:1.55; color:var(--secondary) }
+#profileChoices { margin-top:10px }
+#profileChoices button { width:100%; min-height:60px; padding:9px; gap:11px; justify-content:flex-start; text-align:left; color:var(--secondary); font-size:12px; white-space:normal; line-height:1.35 }
+#profileChoices button+button { border-top:1px solid var(--line) }
+#profileChoices b, #profileChoices strong { color:var(--ink); font-size:13px }
+#profileChoices strong { margin-left:auto; color:var(--teal); white-space:nowrap; font-size:12px }
+#profileChoices small { display:block; font-size:12px; margin-top:2px; font-weight:400 }
+.fabricSample { display:grid; place-items:center; width:36px; height:36px; border-radius:9px; flex:none; background:#e2eee7; box-shadow:inset 0 0 0 1px #11282219; color:#146a5b; font-size:24px; font-style:normal; font-weight:800 }
+.fabricSample .icon { width:23px; height:23px }
+.fabricSample.woven, .fabricSample.light { background:repeating-linear-gradient(90deg,#40301026 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,#fff6 0 1px,transparent 1px 3px),#e2cb9d }
+.fabricSample.light { background-color:#f6f1dc; opacity:.65 }
+.fabricSample.knit { background:repeating-linear-gradient(105deg,#42646b30 0 2px,transparent 2px 4px),repeating-linear-gradient(85deg,#fff4 0 1px,transparent 1px 4px),#adcac9 }
+.fabricSample.towel { background:radial-gradient(circle,#fff6 1px,transparent 2px) 0 0/4px 4px,#63947e }
+.fabricSample.logo { color:#fcf4da; background:#09685e }
+.fabricSample.outline { color:#be4b30; background:#fbebd9 }
+#fillChoices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:15px 0 }
+#fillChoices button { flex-direction:column; justify-content:flex-start; gap:5px; padding:9px 5px; min-height:104px; white-space:normal; border-radius:10px; border:1px solid var(--border); font-size:13px }
+#fillChoices svg { width:82px; height:30px; color:var(--teal); margin-bottom:2px }
+#fillChoices small { color:var(--secondary); font-size:11.5px; font-weight:400; line-height:1.3 }
+#fillChoices button[aria-pressed=true], #profileChoices button[aria-pressed=true] { border-color:transparent; background:#e9f5ef; box-shadow:inset 0 0 0 1.5px var(--teal) }
+@media(max-width:500px){
+  #fillChoices { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+  #fillChoices button { min-height:76px; font-size:12px; justify-content:center }
+  #fillChoices small, #profileChoices button>.icon { display:none }
+  #fillChoices svg { width:70px }
+  #profileChoices button { padding:9px 6px; gap:8px }
+  #profileChoices strong { white-space:normal; flex:none; width:45px; text-align:center }
+  #profileChoices b { display:block }
+}
+
 
 /* Design catalogue */
 #library {width:min(1010px,94vw);height:min(790px,91vh);max-width:100%;max-height:100%;background:#fafbf9}
@@ -664,3 +985,32 @@ input[type=checkbox]:indeterminate:before{transform:translateX(7px)}
 }
 
 #actionBody .invalidName{color:#a24523;font-weight:550;margin-bottom:8px}
+
+#backupDesigns{margin-left:auto;flex:none;padding-inline:12px;color:var(--teal)}
+#actionBody #backupScope{display:block;width:100%;margin-top:7px;min-height:44px;padding:8px 11px;border:1px solid var(--border);border-radius:8px;appearance:auto;background:white;font-size:15px}
+#actionBody #backupDetails{font-size:12px}
+@media(max-width:550px){
+ #catalogueFoot{gap:9px}
+ #catalogueFoot span{font-size:11px;line-height:1.28}
+ #catalogueFoot #backupDesigns{padding-inline:8px;font-size:12px;gap:4px}
+ #catalogueFoot #backupDesigns svg{width:15px}
+}
+
+/* Keep the actual hoop visible while proofing the cloth and its color. */
+#dialog.canvasChooser .surfacePreview { margin:10px 0 0 }
+#canvasCaption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 8px; align-items:baseline; margin:7px 0 12px; color:var(--secondary); font-size:12px; line-height:1.35 }
+#canvasCaption strong { color:var(--ink); font-weight:650 }
+#canvasCaption.lowContrast span { color:#984113; font-weight:600 }
+.desktop .canvasChooser .surfaceActions { position:sticky; bottom:-19px; background:white; padding-bottom:12px; margin-bottom:-12px; z-index:1 }
+#matchProfile { margin-right:0 }
+@media (min-width:980px) {
+  .desktop #dialog.canvasChooser { width:clamp(385px,34vw,472px); margin:auto 14px auto auto; box-shadow:0 10px 46px #0f352e30,0 1px 5px #0f352e12 }
+  .desktop #dialog.canvasChooser::backdrop { background:linear-gradient(90deg,transparent 58%,#16272118) }
+  .desktop .canvasChooser #canvasColors { gap:6px }
+  .desktop .canvasChooser #canvasColors button { padding:0 }
+  .desktop .canvasChooser #canvasColors .icon { width:16px }
+}
+#wholePreview { color:var(--teal); min-height:32px; padding:3px 8px; border:1px solid #b5d7cf; background:#e8f5f0; font-size:12px; font-weight:650; gap:7px; font-variant-numeric:tabular-nums }
+#wholePreview b { font-size:12px; color:var(--ink); min-width:27px }
+#wholePreview:hover { background:#d3eee4 }
+@media (max-width:480px) { #wholePreview { padding-inline:5px; gap:3px; min-height:37px } }

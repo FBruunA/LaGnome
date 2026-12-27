@@ -91,22 +91,24 @@ def exercise(browser,mode,folder):
         for _ in range(4):click('#zoomIn')
         drag(8,pt(0,0)[1],37,0);p.mouse.up();assert wait()['marks']==[100] and wait()['x']==0
         start('--sampler',marks=[100]);click('[data-view=trace]');click('#skipAreas')
-        drag(*pt(-50,-15),72,0);p.mouse.up()
+        drag(*pt(-50,-30),72,0);p.mouse.up()
         assert wait()['marks']==[100] and not wait()['exclude']
         click('#home')
         for x in [-42,-14,14,-14]:
-            p.mouse.click(*pt(x,-15));p.wait_for_timeout(32)
+            p.mouse.click(*pt(x,-30));p.wait_for_timeout(32)
         assert sorted(wait()['exclude'])==[[0,0],[0,2]],wait()
         click('#undo');assert len(wait()['exclude'])==3
-        start('--sampler',exclude=[[0,i] for i in range(1,8)])
-        assert '25 × 26 mm' in text('#dimensions') and '112 × 60 mm' in text('#dimensions')
+        start('--sampler',exclude=[[0,i] for i in range(1,12)])
+        # The twelve-tile sampler's first stitched patch spans 261 tenths
+        # after tracing at 0.18 mm per cell. The artwork still spans 90 mm.
+        assert '25 × 26.1 mm' in text('#dimensions') and '112 × 90 mm' in text('#dimensions')
         print(mode,'F05 F06 F10 F11')
         before=start('--sampler',marks=[100],exclude=[[0,0]])
         select('#profile','light')
-        assert '8 zone styles' in text('.resetList') and '1 skipped area' in text('.resetList')
+        assert '12 zone styles' in text('.resetList') and '1 skipped area' in text('.resetList')
         snap('retrace');click('#cancelRetrace');assert wait()==before
         select('#profile','light');kept=click('#keepTrace')
-        assert kept['cleanup']==.6 and len(kept['zones'])==8 and kept['exclude']==[[0,0]]
+        assert kept['cleanup']==.6 and len(kept['zones'])==12 and kept['exclude']==[[0,0]]
         assert loc('#profile').input_value()=='light' and kept['spacing']==.6
         applied=click('#adoptProfile')
         applied=click('#applyProfileAll')
@@ -116,7 +118,7 @@ def exercise(browser,mode,folder):
         assert click('#undo')==before
         select('#profile','light');reset=click('#retrace')
         assert not (reset['marks'] or reset['exclude'] or reset['zones'])
-        assert '8 zone styles' in text('#revisionText')
+        assert '12 zone styles' in text('#revisionText')
         assert click('#revisionUndo')==before
         print(mode,'F02 preserve, cancel, retrace and undo')
         # Two shades of blue and a contrasting center, with disjoint regions.

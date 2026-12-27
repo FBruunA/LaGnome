@@ -39,6 +39,7 @@ static SESSION: Mutex<Session> = Mutex::new(Session {
 enum PendingCopy {
     Project(Settings),
     Jef(Settings),
+    Backup(usize),
 }
 
 // Parse the envelope separately so even failed slice requests can stop the
@@ -126,6 +127,18 @@ impl Session {
         let (saved, settings) = match (kind, pending) {
             ("savedAs", PendingCopy::Project(s)) if ext.eq_ignore_ascii_case("loom") => (true, s),
             ("exported", PendingCopy::Jef(s)) if ext.eq_ignore_ascii_case("jef") => (false, s),
+            ("backedUp", PendingCopy::Backup(count))
+                if ext.eq_ignore_ascii_case("loombook")
+                    && path.components().count() == 1
+                    && !path.to_string_lossy().contains('\\') =>
+            {
+                let root = self.catalogue.as_deref().ok_or(invalid)?;
+                let noun = if count == 1 { "design" } else { "designs" };
+                return Store::new(root).list(&format!(
+                    "Backed up {count} {noun} · {} verified",
+                    path.display()
+                ));
+            }
             _ => return Err(invalid.into()),
         };
         let name = path.file_name().and_then(|s| s.to_str()).ok_or(invalid)?;
@@ -158,8 +171,10 @@ impl Session {
                 self.pending = None;
                 return Ok(json!({"type":"cancel"}).to_string());
             }
-            "savedAs" | "exported" => return self.verified(kind, path),
-            "snapshot" => {
+            "savedAs" | "exported" | "backedUp" => return self.verified(kind, path),
+            // Replay a committed dirty event on the worker without reserializing
+            // its complete settings on Android's UI thread.
+            "snapshot" | "dirty" => {
                 if path.as_os_str().is_empty() {
                     return Ok(json!({"type":"cancel"}).to_string());
                 }
@@ -195,7 +210,16 @@ impl Session {
                     }
                     self.catalogue = Some(path.to_path_buf());
                 }
-                Ok(bridge::init())
+                let store = self.catalogue.as_deref().map(Store::new);
+                Ok(bridge::init_with_canvas(store.as_ref()))
+            }
+            Request::Surface { surface } => {
+                let root = self
+                    .catalogue
+                    .as_deref()
+                    .ok_or("Canvas preferences are unavailable.")?;
+                Store::new(root).save_canvas(&surface)?;
+                Ok(json!({"type":"canvasSaved"}).to_string())
             }
             Request::Catalogue { command } => {
                 let root = self
@@ -206,6 +230,22 @@ impl Session {
                 match command {
                     Command::Open { key } => self.open(store.open(&key)?),
                     Command::Import => store.import(&staged_imports(root, path)?),
+                    Command::Backup { keys } => {
+                        self.pending = None;
+                        // Only the Android worker supplies a private staging path.
+                        // WebView requests cannot set the destination or report success.
+                        if !path.is_absolute()
+                            || path.file_name() != Some("outgoing.loombook".as_ref())
+                            || path.parent().and_then(Path::file_name) != Some("cache".as_ref())
+                            || path.components().any(|c| c == Component::ParentDir)
+                            || path.is_symlink()
+                        {
+                            return Err("Choose a destination for the catalogue backup.".into());
+                        }
+                        let count = store.backup(path, &keys)?;
+                        self.pending = Some(PendingCopy::Backup(count));
+                        Ok(staged("LaGnome designs.loombook".into()))
+                    }
                     _ => store.run(command, self.current.as_ref()),
                 }
             }

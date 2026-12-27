@@ -44,6 +44,11 @@ def search_checks(page):
     assert 'Go to stitch' in pause and 'Return to the pinned stitch and choose Unpin.' in pause
     assert 'Test extra pauses on scrap.' in pause
     current_chapter(page,'ch-threads')
+    for query, answer in [('denim','Apply to canvas'),('mockup','Match a known size'),
+            ('loombook','LaGnome-Starter.loombook'),('herringbone','Pattern size'),
+            ('draft','unexpected exit')]:
+        search.fill(query)
+        assert answer.lower() in page.locator('#book .reading').inner_text().lower(),query
     search.fill('xyznoresult')
     assert page.locator('#noGuide').is_visible()
     assert page.locator('#book section:visible').count()==0

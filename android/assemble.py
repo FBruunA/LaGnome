@@ -15,11 +15,18 @@ js=(ui/'app.js').read_text()
 def sub(s,anchor,new):
     assert s.count(anchor)==1, anchor
     return s.replace(anchor,new)
+fabric=(ui/'fabric.js').read_text().replace('SAMPLE_FABRIC_JPEG',base64.b64encode((ui/'sweatshirt.jpg').read_bytes()).decode())
+js=sub(js,"/* insert-fabric-controller */",fabric)
+page=sub(page,'<script src="app.js"></script>',(ui/'fabric.html').read_text()+'<script src="app.js"></script>')
 js=sub(js, "send('ready');", (mobile/'studio.js').read_text()+"\nsend('ready');")
 js=sub(js, "  send(kind,{settings});", "  if (kind==='export') return exportSheet();\n  send(kind,{settings});")
 js=sub(js, 'const base = Math.max(.25, Math.min((w-138)/hw, (h-169)/hh));', 'const base = Math.max(.12, Math.min((w-89)/hw, (h-76)/hh));')
 js=sub(js,'function showPanel(name) {','function showPanel(name) {\n  phonePanel(name);')
 js=sub(js,'function updateStats() {','function updateStats() {\n  phoneStats();')
+js=sub(js,'function updatePreviewTools() {','function updatePreviewTools() {\n  phonePreview();')
+js=sub(js,"  send('dirty', {value});","  phoneDirty(value, arguments.length === 0);")
+version=re.search(r'android:versionName="([\w.-]+)"',(here/'AndroidManifest.xml').read_text()).group(1)
+js=sub(js,'__ANDROID_VERSION__',version)
 js=sub(js,"  if (panMode) return {type:'pan'};","  if (panMode || view==='stitches') return {type:'pan'};")
 book=(ui/'guide.html').read_text().split('<!-- guide-start -->')[1].split('<!-- guide-end -->')[0]
 # Keep the hardware advice shared. Match the first steps and file actions to the phone.
@@ -49,7 +56,7 @@ book=book.replace('Click ', 'Tap ').replace(' click ', ' tap ')
 refs=[html.unescape(t) for t in re.findall(r'<a href="([^"]+)"',book)]
 assert all(u.startswith('https://www.janome.com/') for u in refs)
 (out/'references.txt').write_text('\n'.join(refs))
-css=(ui/'style.css').read_text()+'\n'+(mobile/'studio.css').read_text()
+css=(ui/'style.css').read_text()+'\n'+(mobile/'studio.css').read_text()+'\n'+(ui/'fabric.css').read_text()
 page=sub(page,'<head>',"""<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'">""")
 page=sub(page,'<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
 page=sub(page,'<script src="app.js"></script>',(mobile/'phone.html').read_text()+'<script>'+(mobile/'port.js').read_text()+'</script>\n<script>'+js+'</script>\n<dialog id="manual">'+book+'</dialog>')

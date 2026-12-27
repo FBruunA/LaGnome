@@ -81,7 +81,7 @@ fn patterns_persist_without_extra_stops() {
     let (a, ids, shapes) = studio::preview(&sampler.image, &sampler.settings).unwrap();
     assert_eq!(a.blocks.len(), 1);
     assert_eq!(ids.len(), 1);
-    assert_eq!(shapes.len(), 8);
+    assert_eq!(shapes.len(), 12);
     assert_eq!(sampler.settings.zones.len(), shapes.len());
     let mut settings = sampler.settings.clone();
     settings.marks = vec![200];
@@ -93,7 +93,7 @@ fn patterns_persist_without_extra_stops() {
     assert_eq!(b.blocks.len(), 2);
     assert_eq!(regions.iter().filter(|s| s.excluded).count(), 1);
     let svg = bridge::svg(&regions).unwrap();
-    assert_eq!(svg.matches("<path ").count(), 7);
+    assert_eq!(svg.matches("<path ").count(), 11);
     assert!(!svg.contains("region-3\""));
     let (independent, _) = studio::slice(&stored.image, &stored.settings).unwrap();
     assert_eq!(

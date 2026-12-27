@@ -73,7 +73,7 @@ fn shared_preview_export_svg_and_preservation_of_the_current_project() {
     assert_eq!(init["chart"].as_array().unwrap().len(), 78);
     let sample = ask(&mut session, json!({"type":"sampler"}), None);
     let mut settings = sample["settings"].clone();
-    assert_eq!(settings["zones"].as_array().unwrap().len(), 8);
+    assert_eq!(settings["zones"].as_array().unwrap().len(), 12);
     settings["marks"] = json!([42]);
 
     let bogus = dir.path().join("bad.loom");
@@ -120,7 +120,7 @@ fn shared_preview_export_svg_and_preservation_of_the_current_project() {
     assert_eq!(traced["suggested"], "Pattern sampler - trace.svg");
     assert_eq!(
         fs::read_to_string(svg).unwrap().matches("<path ").count(),
-        8
+        12
     );
 
     settings["marks"] = json!([9_999_999]);
@@ -427,4 +427,86 @@ fn staged_batch_import_preserves_equal_filenames_and_rejects_untrusted_paths() {
         std::os::unix::fs::symlink(dir.path(), stage.join("3")).unwrap();
         assert_eq!(ask(&mut session, import, Some(&stage))["type"], "error");
     }
+}
+
+#[test]
+fn catalogue_backup_is_verified_before_acknowledgement_and_restores_without_replacing_artwork() {
+    let (dir, mut session, settings) = catalogue_session();
+    let cache = dir.path().join("cache");
+    fs::create_dir(&cache).unwrap();
+    let output = cache.join("outgoing.loombook");
+    let destination = Path::new("My flowers.loombook");
+    let add = json!({"type":"catalogue","action":"add","name":"Small rose","settings":settings});
+    let card = ask(&mut session, add, None)["items"][0].clone();
+    let backup = json!({"type":"catalogue","action":"backup","keys":[card["key"]],"path":output});
+    let done = json!({"type":"backedUp"});
+    for path in [None, Some(destination), Some(dir.path())] {
+        assert_eq!(ask(&mut session, backup.clone(), path)["type"], "error");
+    }
+    assert!(!output.exists());
+    assert_eq!(
+        ask(&mut session, backup.clone(), Some(&output))["staged"],
+        true
+    );
+    ask(&mut session, json!({"type":"cancel"}), None);
+    assert_eq!(
+        ask(&mut session, done.clone(), Some(destination))["type"],
+        "error"
+    );
+    assert_eq!(ask(&mut session, backup, Some(&output))["staged"], true);
+    let recovery = dir.path().join("Recovered.loom");
+    let edit = json!({"type":"dirty","value":true,"document":1,"settings":{"width":40.0}});
+    assert_eq!(ask(&mut session, edit, Some(&recovery))["staged"], true);
+    assert_eq!(Document::open(&recovery).unwrap().settings.width, 40.);
+    let verified = ask(&mut session, done.clone(), Some(destination));
+    assert_eq!(verified["type"], "catalogue");
+    assert!(
+        verified["message"]
+            .as_str()
+            .unwrap()
+            .contains("Backed up 1 design")
+    );
+    assert_eq!(ask(&mut session, done, Some(destination))["type"], "error");
+    let stage = dir.path().join("catalogue-import-456");
+    fs::create_dir_all(stage.join("0")).unwrap();
+    fs::rename(&output, stage.join("0").join(destination)).unwrap();
+    let remove = json!({"type":"catalogue","action":"remove","key":card["key"]});
+    assert_eq!(ask(&mut session, remove, None)["items"], json!([]));
+    let import = json!({"type":"catalogue","action":"import"});
+    let restored = ask(&mut session, import, Some(&stage));
+    assert_eq!(restored["items"][0]["name"], "Small rose");
+    assert_eq!(
+        session.current.as_ref().unwrap().display_name(),
+        "Patch.ppm"
+    );
+}
+
+#[test]
+fn canvas_is_remembered_between_sessions_without_touching_pending_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Catalogue");
+    let ready = json!({"type":"ready"});
+    let mut session = Session::default();
+    let init = ask(&mut session, ready.clone(), Some(&root));
+    assert_eq!(init["rememberCanvas"], true);
+    assert!(init["canvas"].is_null());
+    let doc = ask(&mut session, json!({"type":"demo"}), None);
+    let save = json!({"type":"save","settings":doc["settings"]});
+    let staged_file = dir.path().join("copy.tmp");
+    assert_eq!(ask(&mut session, save, Some(&staged_file))["staged"], true);
+    let surface = json!({"kind":"denim","rgb":[21,34,58]});
+    let reply = ask(
+        &mut session,
+        json!({"type":"surface","surface":surface}),
+        None,
+    );
+    assert_eq!(reply["type"], "canvasSaved");
+    let confirmed = ask(
+        &mut session,
+        json!({"type":"savedAs"}),
+        Some(Path::new("copy.loom")),
+    );
+    assert_eq!(confirmed["saved"], true);
+    let init = ask(&mut Session::default(), ready, Some(&root));
+    assert_eq!(init["canvas"], surface);
 }

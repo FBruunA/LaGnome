@@ -381,7 +381,7 @@ pub(super) fn outline(line: &[Point], smoothing: u8) -> Vec<Point> {
     path
 }
 
-fn deviation_squared(a: Point, b: Point, c: Point) -> f64 {
+pub(super) fn deviation_squared(a: Point, b: Point, c: Point) -> f64 {
     let t = ((b.0 - a.0) * (c.0 - a.0) + (b.1 - a.1) * (c.1 - a.1)) / a.d2(c).max(1.0e-12);
     b.d2(a.lerp(c, t.clamp(0., 1.)))
 }

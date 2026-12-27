@@ -13,8 +13,8 @@
     </div>
     <div class="divider"></div>
     <button id="catalogue" class="button" title="Browse saved designs" data-icon="catalogue">Catalogue</button>
-    <button id="open" class="button" title="Open image or project" data-icon="folder">Open</button>
-    <button id="save" class="button" title="Save project" data-icon="save">Save<span class="wide"> project</span></button>
+    <button id="open" class="button" title="Open image or project" data-icon="folder"><span>Open<span class="desktopOnly openArtwork"> artwork</span></span></button>
+    <button id="save" class="button" title="Save project" data-icon="save" aria-label="Save project"><span class="saveLabel">Save<span class="wide"> project</span></span></button>
     <div class="divider"></div>
     <button id="undo" data-icon="undo" title="Undo" disabled></button>
     <button id="redo" data-icon="redo" title="Redo" disabled></button>
@@ -22,7 +22,8 @@
     <button id="help" data-icon="help" title="Quick tips, shortcuts and sample designs (?)"></button>
     <div class="divider"></div>
     <button class="machine" id="guide" data-icon="machine" title="Open the Janome 350E machine guide (F1)"><span><span class="wide">Janome </span>350E guide</span></button>
-    <button class="button outline" id="slice" data-icon="layers">Slice</button>
+    <button class="button outline" id="slice" data-icon="layers" aria-label="Slice" title="Slice again · Changes already update stitches automatically"><span>Slice</span></button>
+    <button class="button desktopOnly" id="tryFabric" data-icon="cloth" title="Try this design on fabric" disabled>Try on fabric</button>
     <button class="primary button" id="export" data-icon="download" disabled>Export JEF</button>
   </header>
 
@@ -47,6 +48,9 @@
           <button id="includeAll">Reset</button><button id="svg" data-icon="download">Save SVG</button>
         </div>
         <div class="floating toggles">
+          <button class="desktopOnly" id="canvasFabric" title="Canvas fabric and color" aria-haspopup="dialog"><i aria-hidden="true"></i>Canvas</button>
+          <button class="desktopOnly" id="compare" data-icon="compare" title="Compare the original with the stitched result (C)" aria-pressed="false" aria-controls="splitHandle" disabled>Compare</button>
+          <div class="desktopOnly divider"></div>
           <button id="pan" aria-pressed="false" title="Pan view (or hold Shift while dragging)" aria-label="Pan view"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7c0 4-2 7-6 7h-2c-2 0-3.5-1-5-3l-4-6a1.6 1.6 0 0 1 2.5-2l2.5 2z"/></svg></button>
           <button id="grid" data-icon="grid" title="Millimeter grid (G)" aria-pressed="true"></button>
           <button id="jumps" data-icon="jump" title="Show jump stitches (J)" aria-pressed="false"></button>
@@ -59,6 +63,12 @@
           <button id="home" data-icon="fit" title="Fit hoop in view (0)"></button>
         </div>
         <div id="dimensions"></div>
+        <div id="splitHandle" class="desktopOnly" hidden role="slider" aria-label="Original image and stitches comparison" aria-orientation="horizontal"
+          tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+          <span aria-hidden="true">Original</span><i data-icon="split"></i><span aria-hidden="true">Stitches</span>
+        </div>
+        <div id="runSteps" class="desktopOnly floating" role="group" aria-label="Preview through each thread section" hidden></div>
+        <div id="stepHint" class="desktopOnly" aria-hidden="true" hidden></div>
         <div id="toast" role="status" hidden></div>
         <div id="working" class="floating" role="status" hidden><span class="spinner"></span>Digitizing…</div>
       </div>
@@ -69,6 +79,7 @@
           <button id="next" data-icon="next" title="Next section"></button>
           <div id="scrubber">
             <div id="track"></div><div id="pins"></div>
+            <div class="desktopOnly" id="seekHint" aria-hidden="true" hidden></div>
             <input id="seek" type="range" min="0" max="1" value="1" step="1" aria-label="Stitch position">
           </div>
           <div id="counter">
@@ -88,11 +99,14 @@
           </label>
         </div>
         <div class="playheadDetails">
+          <span id="viewHint" class="desktopOnly" hidden></span>
           <span id="playheadInfo" role="status"></span>
           <span id="pinCount" title="Pinned pauses in this design">0 pinned</span>
+          <button class="desktopOnly text" id="openSheet" data-icon="sheet" title="Thread order, pauses and printable run sheet" disabled>Run sheet</button>
         </div>
         <footer class="stats">
-          <span data-icon="needle"><b id="stitches">—</b> stitches</span>
+          <span data-icon="needle" id="stitchTotal"><b id="stitches">—</b> stitches</span>
+          <button type="button" id="wholePreview" hidden><b id="visiblePercent"></b> Show all</button>
           <span data-icon="spool"><b id="threads">—</b> <span id="threadLabel">spools</span></span>
           <span data-icon="pause"><b id="stops">—</b> <span id="stopLabel">stops</span></span>
           <span class="meter" data-icon="ruler" title="Approximate length of stitched lines, excluding jumps and bobbin thread"><b id="metres">—</b> m</span>
@@ -112,6 +126,7 @@
         <section id="profiles">
           <div class="row">
             <label for="profile">Profile</label>
+            <button id="profileGuide" data-icon="help" class="text" title="Help me choose a sewing profile" aria-label="Help me choose a profile" aria-haspopup="dialog"></button>
             <span class="select">
               <select id="profile" title="Each profile is a starting point. Check your fabric and test on scraps.">
                 <option value="auto">Auto</option>
@@ -129,21 +144,24 @@
           <p id="profileZones" hidden></p>
           <button class="text" id="adoptProfile" hidden title="Keep each pattern and let Setup set its spacing, stitch type, underlay, length and angle">Use profile for all patterns</button>
           <div class="quickOptions">
-          <label class="row check" title="Keep detail from every enabled color and stitch it with one thread. Use Max colors 1 for a silhouette.">Single thread <input type="checkbox" id="single"></label>
-          <label class="row check" title="Detect the edge background. Restore individual pieces in Trace.">Remove background <input type="checkbox" id="background"></label>
+            <label class="row check" title="Keep detail from every enabled color and stitch it with one thread. Use Max colors 1 for a silhouette."><span class="desktopOnly" data-icon="spool"></span>Single thread <input type="checkbox" id="single"></label>
+            <label class="row check" title="Detect the edge background. Restore individual pieces in Trace."><span class="desktopOnly" data-icon="hide"></span>Remove background <input type="checkbox" id="background"></label>
           </div>
           <label class="row check borderOption" title="Sew the boundary of the kept design in black as a finishing pass.">Black outline <input type="checkbox" id="blackOutline"></label>
           <p id="borderNote" hidden></p>
-          <button id="reviewTrace" class="outline" data-icon="trace">Review areas &amp; colors</button>
+          <div class="traceLinks">
+            <button id="reviewTrace" class="outline" data-icon="trace">Review areas &amp; colors</button>
+            <button id="quickSimplify" class="outline desktopOnly" data-icon="controls" title="Reduce small details and colors without committing changes" aria-haspopup="dialog">Simplify</button>
+          </div>
           <button id="singleChoice" class="outline" hidden></button>
           <p id="monoNote" hidden>Turn off Single thread to restore your multicolor setup.</p>
         </section>
         <section>
           <div class="heading"><h2>Hoop size</h2><span class="hint">mm</span></div>
           <div id="hoops">
-            <button data-hoop="A" title="Standard A · 126 × 110 mm"><i></i><b>A</b><span>126 × 110</span></button>
-            <button data-hoop="B" title="Large hoop · 140 × 200 mm"><i></i><b>B</b><span>140 × 200</span></button>
-            <button data-hoop="C" title="Free-arm hoop · 50 × 50 mm"><i></i><b>C</b><span>50 × 50</span></button>
+            <button data-hoop="A" title="Standard A · 126 × 110 mm"><i></i><b>A<small class="desktopOnly"> Standard</small></b><span>126 × 110</span></button>
+            <button data-hoop="B" title="Large hoop · 140 × 200 mm"><i></i><b>B<small class="desktopOnly"> Large</small></b><span>140 × 200</span></button>
+            <button data-hoop="C" title="Free-arm hoop · 50 × 50 mm"><i></i><b>C<small class="desktopOnly"> Free arm</small></b><span>50 × 50</span></button>
           </div>
         </section>
         <section>
@@ -163,7 +181,7 @@
           <p role="status" id="placementNote" hidden></p>
         </section>
         <section>
-          <div class="heading"><h2>Digitizing</h2><button id="reset" class="text" title="Reset digitizing settings and thread overrides">Reset</button></div>
+          <div class="heading"><h2>Digitizing</h2><button id="browsePatterns" class="text" data-icon="browse" title="Browse fill patterns" aria-haspopup="dialog"><span class="patternsLabel">Patterns</span><span class="desktopOnly tryFillLabel">Try a fill</span></button><button id="reset" class="text" title="Reset digitizing settings and thread overrides">Reset</button></div>
           <div class="segments" id="modes">
             <button data-mode="fill">Fill</button>
             <button data-mode="outline">Outline</button>
@@ -177,10 +195,15 @@
               <option value="crosshatch">Crosshatch</option><option value="zigzag">Zigzag</option>
               <option value="scallop">Scallop</option><option value="honeycomb">Honeycomb</option>
               <option value="diamond">Diamond</option><option value="ripple">Ripple</option>
+              <option value="grain">Grain</option><option value="herringbone">Herringbone</option>
+              <option value="lattice">Lattice</option><option value="steps">Steps</option>
             </select></span>
             <button id="zoneLink" class="text" data-icon="trace" title="Set patterns by area or color">Zones</button>
           </div>
           <div class="motif" id="patternHint" hidden></div>
+          <label class="row" id="scaleRow" hidden title="Resize the repeating motif from 60% to 180%. Profile spacing stays the same.">Pattern size
+            <span class="number"><input id="scale" type="number" min="60" max="180" step="1" aria-label="Pattern size in percent"><small>%</small></span>
+          </label>
           <label class="row smoothRow" title="Smooth the traced edges across the whole design. Use 0% for the original pixel contours.">
             Trace smoothing
             <input id="smoothing" data-smoothing type="range" min="0" max="100" step="1" value="65" aria-label="Trace smoothing">
@@ -250,7 +273,12 @@
           </div>
         </section>
         <section id="zoneSelection" hidden>
-          <div class="selectionActions"><button id="pickAgain" class="text" data-icon="trace" aria-label="Choose other colors or areas">Colors</button><button id="sameColor" class="text">Select this color</button><button id="clearPick" class="text" title="Deselect without changing stitches">Clear</button></div>
+          <div class="selectionActions">
+            <button id="pickAgain" class="text" data-icon="trace" aria-label="Choose other colors or areas"><span class="desktopOnly" data-icon="right"></span>Colors</button>
+            <button id="sameColor" class="text" title="Select all kept areas of this original color">Select this color</button>
+            <button id="clearPick" class="text" title="Deselect without changing stitches"><span class="desktopOnly">Deselect</span><span class="compactClear">Clear</span></button>
+            <button id="finishZone" class="desktopOnly primary" data-icon="check" title="Finish editing areas and preview the design">Done</button>
+          </div>
           <div class="heading"><h2 id="zoneTitle" aria-live="polite"></h2><button id="zoneReset" class="text" title="Return the selected stitch patterns to Setup">Reset pattern</button></div>
           <p id="zoneMeasures"></p>
           <div class="areaActions" role="group" aria-label="Which areas should sew?">
@@ -270,6 +298,9 @@
             <label class="row" data-zone-fill>Fill pattern<span class="select"><select id="zonePattern" aria-describedby="zonePatternHint"></select></span></label>
             <div class="motif" id="zonePatternHint" hidden></div>
             <div id="patternTiles" aria-label="Choose a fill for the selected areas" role="group"></div>
+            <label class="row" id="zoneScaleRow" hidden title="Resize the repeating motif from 60% to 180% in the selected areas.">Pattern size
+              <span class="number"><input id="zoneScale" type="number" min="60" max="180" step="1" aria-label="Selected pattern size in percent"><small>%</small></span>
+            </label>
             <p id="inheritance"></p>
             <label class="row" data-zone-fill><span id="zoneSpacingLabel">Row spacing</span>
               <span class="number"><input id="zoneSpacing" type="number" min="0.3" max="1.5" step="0.01"><small>mm</small></span>
@@ -304,6 +335,7 @@
         <section>
           <div class="heading"><h2>Thread sequence</h2><button class="text" id="auto">Reset to auto</button></div>
           <div class="summary" id="sequenceSummary"></div>
+          <button id="showSheet" class="outline" data-icon="sheet" title="View thread order and stops for this stitch plan" disabled>Run sheet</button>
           <div id="sewnColors" hidden></div>
           <p>Drag a layer or use its arrows to reorder. Select a spool to change thread.</p>
           <div id="layers"></div>
@@ -324,13 +356,13 @@
     <div class="catalogueBar">
       <div class="catalogueHeading"><span data-icon="catalogue"></span><div><h2 id="libraryTitle">Catalogue</h2><p id="catalogueCount">On this device</p></div></div>
       <div class="catalogueActions">
-        <button id="importDesigns" class="outline" data-icon="folder" title="Choose one or more .loom files">Import projects</button>
+        <button id="importDesigns" class="outline" data-icon="folder" title="Add .loom projects or restore a .loombook backup">Import</button>
         <button id="saveDesign" class="primary" data-icon="plus">Save current</button>
       </div>
       <button id="closeLibrary" data-icon="close" title="Close catalogue" aria-label="Close catalogue" autofocus></button>
     </div>
     <div id="catalogueTools">
-      <label data-icon="search" class="findDesign"><input type="search" id="findDesign" aria-label="Search designs" placeholder="Search designs" autocomplete="off"></label>
+      <label data-icon="search" class="findDesign"><input type="search" id="findDesign" aria-label="Search designs" placeholder="Name or thread" autocomplete="off"></label>
       <button id="onlyFavorites" class="outline" data-icon="star" aria-pressed="false">Favorites</button>
       <label class="select"><select id="hoopFilter" aria-label="Filter by hoop"><option value="">All hoops</option><option value="A">Hoop A</option><option value="B">Hoop B</option><option value="C">Hoop C</option></select></label>
       <label class="select"><select id="catalogueSort" aria-label="Sort designs"><option value="recent">Recent</option><option value="name">Name</option></select></label>
@@ -350,7 +382,8 @@
     </div>
     <div id="catalogueFoot">
       <label class="check"><input type="checkbox" id="automaticDesigns"><b>Auto-add</b></label>
-      <span>Keep an editable copy here when saving a project or exporting a JEF.</span>
+      <span>Keep a copy when saving a project or exporting a JEF.</span>
+      <button id="backupDesigns" class="outline" data-icon="download" title="Back up or transfer your catalogue" hidden>Back up</button>
     </div>
   </dialog>
   <dialog id="designAction" aria-labelledby="actionTitle">

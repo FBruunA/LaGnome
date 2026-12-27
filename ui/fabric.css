@@ -1,0 +1,93 @@
+/* Scoped to the optional photo workspace so editing and print styles stay independent. */
+#fabricTry{width:min(1210px,96vw);height:min(820px,94vh);height:min(820px,94dvh);max-width:100%;max-height:100%;border:0;box-shadow:0 28px 90px #0e242948}
+#fabricTry[open]{display:flex;flex-direction:column}
+#fabricTry::backdrop{background:#10283185}
+#fabricTry .fpHead{flex:none;display:flex;gap:14px;align-items:center;padding:13px 18px 13px 23px;border-bottom:1px solid var(--line);background:#fff}
+#fabricTry .fpHead>span{width:39px;height:39px;background:#dff1ea;color:var(--teal);border-radius:11px;justify-content:center}
+#fabricTry .fpHead .icon{width:20px;height:20px}
+#fabricTry .fpHead h2{font-size:18px;line-height:1.3;letter-spacing:-.4px}
+#fabricTry .fpHead p,.fpHint{font-size:12px;color:var(--secondary);line-height:1.45}
+#fabricTry button{min-height:38px;font-weight:600;padding:0 12px}
+#fabricTry button.primary{background:var(--teal);color:white}
+#fabricTry button.primary:hover{background:var(--teal2)}
+#fpOriginal{margin-left:auto}
+#fabricTry #fpClose{padding:0;width:38px}
+#fabricTry .fpStudio{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 302px;min-height:0}
+.fpLeft,.fpRight{display:flex;min-height:0;min-width:0;flex-direction:column}
+.fpLeft{background:#edf1ee}
+#fpStage{position:relative;display:grid;place-items:center;min-height:0;flex:1;overflow:hidden;padding:0;background:#e4e9e6}
+#fpCanvas{display:block;position:absolute;touch-action:none;cursor:grab;box-shadow:0 3px 20px #163c3117}
+#fpCanvas:active{cursor:grabbing}
+#fpCanvas:focus-visible{outline-offset:-3px}
+#fpCanvas.measure{cursor:crosshair}
+#fpWait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;color:var(--ink);background:#f2f6f1dc}
+#fabricTry .fpLegend{display:flex;align-items:center;padding:4px 14px 4px 19px;gap:12px;background:#f8faf8;color:var(--secondary);font-size:12px}
+#fpKind{font-weight:600;color:var(--ink)}
+#fpInstruction{margin:auto;text-align:center}
+#fabricTry #fpReset{color:var(--teal);padding-inline:6px}
+#fabricTry .fpRight{border-left:1px solid var(--line);background:white}
+#fabricTry .fpScroll{flex:1 1 0;overflow-y:auto;overscroll-behavior:contain;padding:22px}
+#fabricTry .fpPhoto,.fpReference,.fpLine{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#fabricTry .fpPhoto{margin-bottom:10px}
+#fabricTry .fpPhoto button{flex:1;padding-inline:8px;background:#f7fbf9;border-color:#cddfd8;color:var(--teal)}
+#fabricTry .fpPhoto #fpSample{flex:0 0 38px}
+#fabricTry .fpPhoto button:hover{background:var(--wash)}
+#fpPrivacy{margin:0 0 15px}
+#fabricTry .fpLine{font-size:13px;font-weight:600;flex-wrap:wrap;row-gap:2px}
+#fabricTry output{border-radius:5px;background:#edf5f2;color:#176358;font-weight:600;min-width:54px;padding:2px 6px;text-align:center;font-size:12px}
+#fabricTry input[type=range]{appearance:auto;-webkit-appearance:auto;display:block;width:100%;height:28px;accent-color:var(--teal);margin:0 0 10px}
+#fabricTry .fpFinish{padding:2px 0 14px}
+#fabricTry select,#fpKnown{appearance:auto;-webkit-appearance:auto;border-radius:7px;background:white;border:1px solid var(--border);font-size:13px;min-height:36px;padding:5px 8px;font-weight:500;min-width:0}
+#fabricTry .fpScaleRow{display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:3px;color:var(--secondary);border-top:1px solid var(--line);font-size:12px}
+#fabricTry #fpMeasure{margin:0;padding:0 2px;color:var(--teal);font-size:12px;gap:5px}
+#fpScaleLabel.matched{font-weight:650;color:var(--teal)}
+#fabricTry.measuring .fpLine,#fabricTry.measuring .fpScaleRow,#fabricTry.measuring .fpNote{display:none}
+#fabricTry .fpScaleRow .icon{width:16px}
+#fabricTry #fpMeasure:focus-visible,#fpCanvas:focus-visible{outline:2px solid #236ea7}
+#fpCalibration{background:var(--wash);padding:11px;border-radius:10px}
+#fpCalibration label{font-size:12px;font-weight:600}
+#fpKnown{flex:1;width:50px}
+#fabricTry .fpReference{margin:6px 0;gap:4px}
+#fabricTry .fpReference button{font-size:12px;padding:0 8px}
+#fabricTry .fpNote{margin:13px 0 0}
+#fabricTry .fpBottom{padding:16px 22px 18px;border-top:1px solid var(--line)}
+#fpStatus{font-size:12px;color:var(--teal);line-height:1.4;margin-bottom:9px}
+#fpStatus.warn{color:#a73521}
+#fabricTry #fpSave{width:100%;min-height:43px}
+@media(max-width:850px),(max-height:620px){
+  #fabricTry{width:100%;height:100vh;height:100dvh;border-radius:0}
+  #fabricTry .fpHead{padding:7px 12px;gap:8px}
+  #fabricTry .fpHead h2{font-size:16px}
+  #fabricTry .fpHead p{font-size:11px}
+  #fabricTry .fpHead>span{display:none}
+  #fabricTry .fpHead button{padding-inline:9px;font-size:12px;gap:5px}
+  #fabricTry .fpStudio{grid-template-columns:minmax(0,1fr) 274px}
+  #fabricTry .fpScroll{padding:13px 15px}
+  #fabricTry .fpBottom{padding:9px 15px max(10px,env(safe-area-inset-bottom))}
+  #fabricTry .fpLegend{gap:7px;padding:1px 9px 1px 12px;font-size:11px}
+  #fabricTry .fpLegend button{font-size:12px}
+  #fabricTry #fpPrivacy{margin:0 0 11px;font-size:11.5px}
+  #fabricTry button{min-height:42px}
+  #fabricTry input[type=range]{height:35px;margin-bottom:6px}
+}
+@media (max-aspect-ratio: 1/1) and (max-width:850px), (max-width:560px){
+  #fabricTry .fpStudio{grid-template-columns:100%;grid-template-rows:minmax(0,48fr) minmax(0,52fr)}
+  #fabricTry .fpRight{border-left:0;border-top:1px solid var(--line)}
+  #fabricTry #fpKnown{font-size:16px;min-height:42px}
+  #fabricTry .fpScroll{display:block}
+  #fabricTry .fpLine:not(.fpFinish){display:grid;grid-template-columns:minmax(90px,31%) minmax(0,1fr) 53px;height:44px;gap:8px}
+  #fabricTry .fpLine:not(.fpFinish) label{grid-column:1;grid-row:1}
+  #fabricTry .fpLine output{grid-column:3;grid-row:1}
+  #fabricTry input[type=range]{grid-column:2;grid-row:1;margin:0;height:44px}
+  #fabricTry .fpFinish{padding-top:6px}
+  #fabricTry .fpFinish select{min-height:42px}
+}
+@media(max-width:370px),(max-height:380px){
+  #fabricTry #fpOriginal .icon,#fabricTry #fpKind{display:none}
+  #fabricTry .fpHead{gap:5px}
+  #fabricTry .fpStudio{font-size:12px}
+  #fabricTry .fpHead h2{font-size:15px}
+  #fabricTry .fpBottom{padding:7px 11px}
+  #fabricTry .fpScroll{padding:11px}
+  #fpInstruction{margin:0 auto 0 0}
+}

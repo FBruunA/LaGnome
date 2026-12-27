@@ -1,6 +1,7 @@
 package studio.lagnome.app;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
@@ -53,6 +54,12 @@ public final class TransferTest {
     }
 
     private static void names() throws IOException {
+        check(TransferRules.artworkName(null, "image/heic").equals("Picture.heic"), "nameless HEIC");
+        check(TransferRules.artworkName("img-7", "image/avif").equals("img-7.avif"), "id without extension");
+        check(TransferRules.artworkName("Garden", "image/svg+xml").equals("Garden.svg"), "SVG MIME");
+        check(TransferRules.artworkName("Project.loom", "image/jpeg").equals("Project.loom"), "project name");
+        check(TransferRules.safeName("../../a\\b.loom").equals("_.._.._a_b.loom"), "provider path traversal");
+        check(TransferRules.safeName("garden\u202Egnp.loom").equals("garden_gnp.loom"), "bidi controls");
         check(TransferRules.filename("Luna moth.JEF").equals("LUNAMOTH.JEF"), "desktop name");
         check(TransferRules.filename("alpha12345").equals("ALPHA123.JEF"), "8.3");
         check(TransferRules.filename("Blue").equals("BLUE.JEF"), "stem");
@@ -70,6 +77,30 @@ public final class TransferTest {
         check(used.contains("BLUEGARD.JEF") && used.contains("BLUEG100.JEF"), "collision suffix");
         check(TransferRules.available("Blue", Collections.singleton("BLUE.JEF")).equals("BLUE1.JEF"),
                 "short name suffix");
+    }
+
+    private static void streams() throws IOException {
+        byte[] source = new byte[131073];
+        new Random(12).nextBytes(source);
+        ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        TransferRules.copy(new ByteArrayInputStream(source), sink, source.length);
+        check(Arrays.equals(source, sink.toByteArray()), "stream copy");
+        fails(() -> TransferRules.copy(new ByteArrayInputStream(source), sink, source.length - 1));
+        fails(() -> TransferRules.copy(new ByteArrayInputStream(new byte[0]), sink, 1));
+        fails(() -> TransferRules.copy(null, sink, 1));
+        TransferRules.verify(new ByteArrayInputStream(source) {
+            public int read(byte[] b, int off, int len) {
+                return super.read(b, off, Math.min(37, len));
+            }
+        }, new ByteArrayInputStream(source) {
+            public int read(byte[] b, int off, int len) {
+                return super.read(b, off, Math.min(4999, len));
+            }
+        });
+        byte[] changed = source.clone();
+        changed[changed.length - 1] ^= 16;
+        fails(() -> TransferRules.verify(new ByteArrayInputStream(changed), new ByteArrayInputStream(source)));
+        fails(() -> TransferRules.verify(new ByteArrayInputStream(new byte[0]), new byte[0]));
     }
 
     private enum Fault { NONE, UNMOUNTED, FULL, SHORT, FLIP, LONG, EMPTY_STREAM, UNPLUG,
@@ -149,6 +180,7 @@ public final class TransferTest {
     public static void main(String[] args) throws IOException {
         paths();
         names();
+        streams();
         transfers();
         System.out.println("Passed folder, filename, collision and simulated drive transfer checks.");
     }

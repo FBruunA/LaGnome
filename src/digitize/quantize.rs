@@ -260,7 +260,7 @@ fn background_tolerance(
     tolerance
 }
 
-fn remove_precise(pixels: &mut [Option<Rgb>], w: usize, h: usize) {
+fn remove_precise(pixels: &mut [Option<Rgb>], w: usize, h: usize, adaptive: bool) {
     if let Some((bg, border)) = edge(pixels, w, h) {
         // A transparent canvas is already masked. Do not mistake a shape that
         // happens to touch one edge for a removable sheet of paper.
@@ -271,7 +271,34 @@ fn remove_precise(pixels: &mut [Option<Rgb>], w: usize, h: usize) {
         // An antialiased edge can otherwise turn into a long thin white zone
         // whenever an enclosed white detail shares the color of the paper.
         // Follow only the background side of a blend with a known solid ink.
-        let inks = flat_inks(pixels, w, h).unwrap_or_default();
+        let inks = flat_inks(pixels, w, h, adaptive).unwrap_or_default();
+        if adaptive
+            && inks.len() >= 2
+            && let Some(matte) = inks.iter().position(|&p| p == bg)
+        {
+            // Resolve BOTH sides of a blended border while the matte still
+            // provides local evidence. Otherwise the darker half becomes an
+            // apparent extra solid ink once its lighter neighbor disappears.
+            // Defer writes so evidence is independent of scan direction.
+            let mut replace = vec![EMPTY; pixels.len()];
+            for (i, &pixel) in pixels.iter().enumerate() {
+                let Some(rgb) = pixel else { continue };
+                if inks.contains(&rgb) {
+                    continue;
+                }
+                let nearby = nearby(pixels, w, h, i, &inks);
+                if nearby & (1 << matte) != 0
+                    && let Some(id) = mixed_ink(rgb, &inks, nearby, 3.)
+                {
+                    replace[i] = id as u8;
+                }
+            }
+            for (pixel, id) in pixels.iter_mut().zip(replace) {
+                if id != EMPTY {
+                    *pixel = Some(inks[id as usize]);
+                }
+            }
+        }
         flood(pixels, w, h, border, |p| {
             if deviation(p, bg) <= tolerance {
                 return true;
@@ -311,13 +338,40 @@ fn limited_palette(pixels: &[Option<Rgb>]) -> Option<BTreeMap<Rgb, usize>> {
     Some(exact)
 }
 
-// A narrow transition band between two flat tones is often an antialiased
-// boundary. Only test colors that have no solid interior of their own.
-fn blended_edge(p: Rgb, cores: &BTreeMap<Rgb, usize>) -> bool {
+// Collect the nearby solid inks without allocating a list per edge pixel.
+// Only called with a limited palette (at most thirteen exact colors).
+fn nearby(pixels: &[Option<Rgb>], w: usize, h: usize, i: usize, inks: &[Rgb]) -> u16 {
+    let (x, y) = (i % w, i / w);
+    let mut mask = 0;
+    for row in y.saturating_sub(2)..=(y + 2).min(h - 1) {
+        let start = row * w + x.saturating_sub(2);
+        let end = row * w + (x + 2).min(w - 1);
+        for rgb in pixels[start..=end].iter().flatten() {
+            if let Some(id) = inks.iter().position(|p| p == rgb) {
+                mask |= 1 << id;
+            }
+        }
+    }
+    mask
+}
+
+// If the pixel mixes two solid inks, return the stronger of the two.
+// An unrelated spool with a color close to the blend is not evidence that
+// the artist intended a third stripe along the edge.
+fn mixed_ink(p: Rgb, inks: &[Rgb], candidates: u16, tolerance: f64) -> Option<usize> {
+    if candidates.count_ones() < 2 {
+        return None;
+    }
     let p = p.map(f64::from);
-    for (i, &left) in cores.keys().enumerate() {
+    for (i, &left) in inks.iter().enumerate() {
+        if candidates & (1 << i) == 0 {
+            continue;
+        }
         let left = left.map(f64::from);
-        for &right in cores.keys().skip(i + 1) {
+        for (j, &right) in inks.iter().enumerate().skip(i + 1) {
+            if candidates & (1 << j) == 0 {
+                continue;
+            }
             let right = right.map(f64::from);
             let dot: f64 = (0..3)
                 .map(|k| (right[k] - left[k]) * (p[k] - left[k]))
@@ -325,19 +379,19 @@ fn blended_edge(p: Rgb, cores: &BTreeMap<Rgb, usize>) -> bool {
             let t = dot / distance(left, right);
             if t > 0.
                 && t < 1.
-                && (0..3).all(|k| (left[k] + t * (right[k] - left[k]) - p[k]).abs() <= 1.)
+                && (0..3).all(|k| (left[k] + t * (right[k] - left[k]) - p[k]).abs() <= tolerance)
             {
-                return true;
+                return Some(if t <= 0.5 { i } else { j });
             }
         }
     }
-    false
+    None
 }
 
 /// Estimate inks from the insides of patches. A blended edge alone must not
 /// win its own thread over a smaller solid detail. If the evidence for flat
 /// art is weak, defer to the general weighted photo quantizer.
-fn flat_inks(pixels: &[Option<Rgb>], w: usize, h: usize) -> Option<Vec<Rgb>> {
+fn flat_inks(pixels: &[Option<Rgb>], w: usize, h: usize, adaptive: bool) -> Option<Vec<Rgb>> {
     let exact = limited_palette(pixels);
     if let Some(colors) = &exact
         && (colors.len() <= 2 || w < 3 || h < 3)
@@ -367,10 +421,31 @@ fn flat_inks(pixels: &[Option<Rgb>], w: usize, h: usize) -> Option<Vec<Rgb>> {
         // A one-pixel stroke may have no interior. Keep such exact colors
         // when they have repeated support, including on tiny images.
         let min = visible / 1000;
+        let fields: Vec<_> = core.keys().copied().collect();
+        let separate_stroke = |p, n: usize| {
+            // A gray stroke on white remains a deliberate ink even if there
+            // is also black artwork elsewhere. Require repeated evidence
+            // outside the actual blend to avoid promoting one noisy corner.
+            let needed = n.div_ceil(4).max(2);
+            pixels
+                .iter()
+                .enumerate()
+                .filter(|&(i, rgb)| {
+                    *rgb == Some(p)
+                        && mixed_ink(p, &fields, nearby(pixels, w, h, i, &fields), 1.).is_none()
+                })
+                .take(needed)
+                .count()
+                == needed
+        };
         let inks: Vec<_> = colors
             .into_iter()
             .filter_map(|(p, n)| {
-                (core.contains_key(&p) || (n >= min.max(2) && !blended_edge(p, &core))).then_some(p)
+                (core.contains_key(&p)
+                    || (n >= min.max(2)
+                        && (mixed_ink(p, &fields, u16::MAX, 1.).is_none()
+                            || adaptive && separate_stroke(p, n))))
+                .then_some(p)
             })
             .collect();
         return (!inks.is_empty()).then_some(inks);
@@ -492,7 +567,7 @@ fn precise(
 ) -> Result<Indexed, String> {
     let original = s.background.then(|| pixels.clone());
     if s.background {
-        remove_precise(&mut pixels, w, h);
+        remove_precise(&mut pixels, w, h, s.adaptive_trace);
     }
     // The sample grid is bounded to 1280². RGB channel sums fit in u32.
     let mut sums = [[0u32; 4]; 13];
@@ -513,12 +588,21 @@ fn precise(
         {
             return Err("No visible artwork. Choose a less transparent image.".into());
         }
-    } else if let Some(inks) = flat_inks(&pixels, w, h).filter(|inks| inks.len() <= s.colors) {
+    } else if let Some(inks) =
+        flat_inks(&pixels, w, h, s.adaptive_trace).filter(|inks| inks.len() <= s.colors)
+    {
         // Antialiased RGB samples are mixtures of adjacent inks. Assign each
         // to the nearest solid field before looking up physical thread codes.
         for (i, &pixel) in pixels.iter().enumerate() {
             if let Some(rgb) = pixel {
                 let id = inks.iter().position(|&p| p == rgb).unwrap_or_else(|| {
+                    if s.adaptive_trace
+                        && inks.len() >= 3
+                        && let Some(local) =
+                            mixed_ink(rgb, &inks, nearby(&pixels, w, h, i, &inks), 3.)
+                    {
+                        return local;
+                    }
                     inks.iter()
                         .enumerate()
                         .min_by_key(|&(_, p)| {
@@ -529,7 +613,9 @@ fn precise(
                         .unwrap()
                         .0
                 });
-                record(i, id, rgb);
+                // Keep the solid ink value independent of the amount of edge
+                // antialiasing. A thin field should not shift its thread ID.
+                record(i, id, if s.adaptive_trace { inks[id] } else { rgb });
             }
         }
     } else {
@@ -664,9 +750,9 @@ pub fn suggested_colors(image: &RgbaImage, background: bool) -> usize {
     }
     let (w, h, mut pixels) = sample(image);
     if background {
-        remove_precise(&mut pixels, w, h);
+        remove_precise(&mut pixels, w, h, true);
     }
-    if let Some(inks) = flat_inks(&pixels, w, h) {
+    if let Some(inks) = flat_inks(&pixels, w, h, true) {
         return inks.len().min(12);
     }
     if w < 5 || h < 5 {

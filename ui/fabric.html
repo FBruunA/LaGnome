@@ -1,0 +1,43 @@
+<dialog id="fabricTry" aria-labelledby="fpTitle">
+  <header class="fpHead">
+    <span data-icon="image"></span>
+    <div><h2 id="fpTitle">Try on fabric</h2><p id="fpMeta"></p></div>
+    <button id="fpOriginal" data-icon="eye" class="outline" aria-pressed="false" title="Toggle the original photo">Before</button>
+    <button id="fpClose" data-icon="close" aria-label="Close fabric preview" autofocus></button>
+  </header>
+  <div class="fpStudio">
+    <section class="fpLeft">
+      <div id="fpStage">
+        <canvas id="fpCanvas" aria-describedby="fpInstruction" aria-label="Move embroidery with the arrow keys or drag on the photo. Use plus and minus to resize." tabindex="0"></canvas>
+        <div id="fpWait" role="status" hidden><span class="spinner"></span><span id="fpWaitText">Preparing preview…</span></div>
+      </div>
+      <div class="fpLegend"><span id="fpKind"></span><span id="fpInstruction">Drag to place</span><button id="fpReset" data-icon="undo">Reset</button></div>
+    </section>
+    <section class="fpRight" aria-label="Fabric preview settings">
+      <div class="fpScroll">
+        <div class="fpPhoto">
+          <button id="fpCamera" class="outline" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>Camera</button>
+          <button id="fpPick" class="outline" data-icon="image">Choose photo</button>
+          <button id="fpSample" class="outline" title="Use the sample sweatshirt" aria-label="Use sample photo" data-icon="undo" hidden></button>
+        </div>
+        <p class="fpHint" id="fpPrivacy">Take a straight-on photo in soft light. Your photo stays on this device.</p>
+        <div class="fpScaleRow"><span id="fpScaleLabel">Visual estimate</span><button id="fpMeasure" data-icon="ruler" class="text">Match a known size</button></div>
+        <div id="fpCalibration" hidden>
+          <label for="fpKnown">Reference length in mm</label>
+          <div class="fpReference"><input id="fpKnown" type="text" inputmode="decimal" maxlength="7" value="100"><button id="fpApply" class="primary" disabled>Match size</button><button id="fpCancel">Cancel</button></div>
+          <p class="fpHint" id="fpMeasureHint" role="status"></p>
+        </div>
+        <div class="fpLine"><label for="fpSize">Size in photo</label><output id="fpSizeValue" for="fpSize"></output><input type="range" min="5" max="96" step="0.5" id="fpSize" value="48" aria-describedby="fpScaleLabel"></div>
+        <div class="fpLine"><label for="fpAngle">Rotation</label><output for="fpAngle" id="fpAngleValue"></output><input type="range" min="-180" max="180" id="fpAngle" value="0"></div>
+        <div class="fpLine"><label for="fpTilt">Tilt</label><output for="fpTilt" id="fpTiltValue"></output><input type="range" min="-55" max="55" id="fpTilt" value="0"></div>
+        <div class="fpLine"><label for="fpLight">Follow folds</label><output for="fpLight" id="fpLightValue"></output><input type="range" min="0" max="100" step="5" value="65" id="fpLight"></div>
+        <div class="fpLine fpFinish"><label for="fpThread">Thread finish</label><select id="fpThread"><option value="satin">Satin sheen</option><option value="matte">Matte</option><option value="gloss">High sheen</option></select></div>
+        <p class="fpHint fpNote">Placement here leaves your design, hoop and JEF unchanged.</p>
+      </div>
+      <div class="fpBottom">
+        <p id="fpStatus" role="status" hidden></p>
+        <button id="fpSave" class="primary" data-icon="download">Save mockup PNG</button>
+      </div>
+    </section>
+  </div>
+</dialog>

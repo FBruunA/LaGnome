@@ -2,7 +2,14 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
+const desktop = !$('dock');
+document.documentElement.classList.toggle('desktop',desktop);
 const svg = {
+  compare:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 2v20M3 16l5-5 4 4m3-7h3m-3 4h3m-3 4h3"/><circle cx="7.5" cy="8" r="1"/>',
+  split:'<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M12 4v16"/>',
+  browse:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M6 9c4-5 8 5 12 0M6 15c4-5 8 5 12 0"/>',
+  sheet:'<path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1Z"/><path d="M9 8h6m-6 4h6m-6 4h3"/>',
+  cloth:'<path d="m3 6 6-3a3 3 0 0 0 6 0l6 3 1 6-5-1v10H7V11l-5 1Z"/><path d="M10 15h4m-4 3h4" stroke-dasharray="1 2"/>',
   catalogue:'<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
   star:'<path d="m12 2 3.13 6.35 7.01 1.02-5.07 4.94 1.2 6.98L12 18l-6.27 3.29 1.2-6.98-5.07-4.94 7.01-1.02Z"/>',
   search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
@@ -91,9 +98,11 @@ let plan = null, invalid = '', slicing = false, lastRequest = 0, sliceTimer, ind
 let history = [], future = [], toastTimer, savedState, pendingSave;
 function dirty(value=JSON.stringify(settings)!==savedState) {
   send('dirty', {value});
+  if(desktop && value && arguments.length===0)send('draft',{settings});
   $('filename').classList.toggle('dirty',value);
 }
 let view = 'stitches', grid = true, jumps = false, zoom = 1, pan = {x:0, y:0};
+let comparing=false, split=50, splitPointer=null;
 let playing = false, position = 0, total = 0, sections = [], tickId, targetPosition;
 let action = null;
 function toast(message) {
@@ -114,7 +123,7 @@ $('dialog').onclick = ev => {
   if (ev.clientX < b.left || ev.clientX > b.right || ev.clientY < b.top || ev.clientY > b.bottom)
     $('dialog').close();
 };
-const numeric = ['width','height','x','y','colors','spacing','length','angle','cleanup'];
+const numeric = ['width','height','x','y','colors','spacing','length','angle','scale','cleanup'];
 const toggles = ['background','underlay'];
 // Profiles govern six stitch settings. The fill motif is independent, so
 // switching a profile and a motif in either order gives the same result.
@@ -168,7 +177,7 @@ function layers() {
 }
 let pendingExport=null, resumeFocus=null, startupFailure=null, traceSignature=null;
 const busy=()=>!$('overlay').hidden;
-const signature=s=>JSON.stringify([s.precise_trace,s.width,s.rotation,s.mirror,s.colors,s.background,s.cleanup,s.x,s.y,s.smoothing,
+const signature=s=>JSON.stringify([s.precise_trace,s.adaptive_trace,s.width,s.rotation,s.mirror,s.colors,s.background,s.cleanup,s.x,s.y,s.smoothing,
   s.order.filter(l=>!l.enabled).map(l=>l.source)]);
 const stableTrace=()=>!slicing || signature(settings)===traceSignature;
 function cancelExport() {
@@ -262,7 +271,7 @@ function edit(apply, opts={}) {
   apply(next);
   if (JSON.stringify(next)===JSON.stringify(prev)) { renderControls(); return; }
   const retrace=geometryChanged(next,prev);
-  const recolor=prev.colors!==next.colors || prev.background!==next.background || prev.precise_trace!==next.precise_trace;
+  const recolor=paletteChanged(prev,next);
   const summary=resetSummary(prev,recolor);
   if (retrace && !opts.confirmed && (prev.zones.length || prev.exclude.length || prev.keep_background.length || prev.area_threads.length || prev.outline_areas.length || (recolor && (prev.order.length || prev.multicolor || prev.marks.length)) || (opts.profile && summary))) {
     confirmRetrace(prev,next,opts,summary); return;
@@ -301,7 +310,7 @@ function undo(redo = false) {
   const old = settings;
   settings = from.pop();
   if (geometryChanged(settings,old)) clearSelection();
-  if (settings.colors !== old.colors || settings.background !== old.background || settings.precise_trace!==old.precise_trace) palette = [];
+  if (paletteChanged(settings,old)) palette = [];
   if (old.hoop !== settings.hoop) resetZoom();
   requestSlice(true);
 }
@@ -334,6 +343,7 @@ function finishSlice(message) {
   traceSignature=signature(settings);
   buildTrace(message.shapes || []);
   buildPaths();
+  renderRunSteps();
   position = targetPosition === null ? total : clamp(targetPosition, 0, total);
   targetPosition = null;
   renderControls();
@@ -353,7 +363,7 @@ function load(message) {
   dragRow=null;
   $('setup').inert=$('sequence').inert=false;
   image = new Image();
-  image.onload = scheduleDraw;
+  image.onload = ()=>{updatePreviewTools();scheduleDraw();};
   image.src = source.url;
   projectTitle(message.project);
   if (!source.demo) startupFailure=null;
@@ -364,25 +374,40 @@ function load(message) {
   groupBy='source'; $('multiPick').checked=false; panMode=false; active($('pan'),false);
   settings = {...clone(defaults), smoothing:65, marks:[], exclude:[], zones:[], area_threads:[], keep_background:[], black_outline:false, outline_areas:[], precise_trace:false, pattern:'tatami', ...clone(message.settings)};
   settings.width=clamp(settings.width || 1, 1, 200);
-  syncZoneStyles(settings); savedState=JSON.stringify(settings);
+  syncZoneStyles(settings);
+  // A recovered document has no known on-disk baseline. Keep the dirty flag
+  // through undo and re-slicing until a project save actually succeeds.
+  savedState=message.recovered ? null : JSON.stringify(settings);
+  if (message.recovered) toast('Recovered unsaved work · Save project to keep it');
   traced=[]; clearSelection();
   palette = []; plan = null; sections = []; total = position = 0;
   history = []; future = []; selectedSource = null;
   $('setup').scrollTop = $('sequence').scrollTop = 0;
   showPanel('setup');
   resetZoom();
+  setComparison(false);
   setView('stitches');
   requestSlice(true);
 }
 window.receive = message => {
+  if(message.type==='fabric'){fabric.receive(message);return;}
   if(catalogue.receive(message))return;
   if(message.type==='inspection' || (message.type==='error' && message.id>=inspectBase)){
     receiveInspection(message);return;
   }
   switch (message.type) {
+    case 'recoveryWarning':toast(message.message);break;
     case 'init':
       chart = new Map(message.chart.map(t => [t.id,t]));
       defaults = message.defaults;
+      rememberCanvas = !!message.rememberCanvas;
+      if (message.canvas) {
+        const {kind,rgb}=message.canvas;
+        applySurface({kind,color:'#'+rgb.map(c=>c.toString(16).padStart(2,'0')).join('')});
+      }
+      break;
+    case 'canvasWarning':
+      toast('Canvas applied for this session. Couldn’t save the preference on this device.');
       break;
     case 'image': setBusy(false); load(message); break;
     case 'plan': finishSlice(message); break;
@@ -442,10 +467,10 @@ function renderControls(force=false) {
   const localPatterns=new Set(s.zones.filter(z=>fixedKeys(z).includes('pattern')).map(zoneKey));
   const following=traced.filter(t=>!t.excluded && !localPatterns.has(zoneKey(t))).length;
   $('profileZones').textContent=s.zones.length+' customized · '+following+(following===1?' area follows':' areas follow')+' this pattern';
-  $('adoptProfile').hidden=!s.zones.some(z=>fixedKeys(z).some(k=>k!=='pattern'));
+  $('adoptProfile').hidden=!s.zones.some(z=>fixedKeys(z).some(isProfileSetting));
   updateDimensions();
   for (const id of numeric) {
-    const val = id === 'width' ? round(width) : id === 'height' ? round(height) : s[id];
+    const val = id === 'width' ? round(width) : id === 'height' ? round(height) : styleValue(s,id);
     if (force || document.activeElement !== $(id)) $(id).value = id==='colors'?val:mm(val,2);
   }
   toggles.forEach(id => $(id).checked = s[id]);
@@ -465,6 +490,7 @@ function renderControls(force=false) {
     $(input.id+'Value').value=label;
   }
   $('pattern').disabled=!hasFill(s.mode);
+  $('scaleRow').hidden=!scalable(s);
   showMotif(s,false);
   $('zoneLink').innerHTML=icon('trace')+'Zones'+(s.zones.length?' ('+s.zones.length+')':'');
   renderZone();
@@ -482,7 +508,7 @@ for (const id of numeric) {
     const el = ev.target;
     const entered=readNumber(el);
     if (busy() || !Number.isFinite(entered)) { renderControls(true); dirty(); return; }
-    const precision = ['angle','colors'].includes(id) ? 1 : id === 'spacing' ? 100 : 10;
+    const precision = ['angle','colors','scale'].includes(id) ? 1 : id === 'spacing' ? 100 : 10;
     const value = Math.round(clamp(entered, Number(el.min), Number(el.max)) * precision) / precision;
     const placement=['width','height','x','y'].includes(id);
     if (placement) placementNote();
@@ -493,7 +519,8 @@ for (const id of numeric) {
         const scale = id === 'width' ? value / w : value / h;
         if (scale > max + .001) toast('Size limited to the hoop. Switch hoops for a larger design.');
         s.width = clamp(Math.floor(s.width * Math.min(scale, max) * 1000 + .00001) / 1000, 1, 200);
-      } else s[id] = value;
+      } else if (id==='scale' && value===100) delete s.scale;
+      else s[id] = value;
       clampPosition(s);
     });
     if (placement && !$('dialog').open) {
@@ -541,6 +568,7 @@ $('maximize').onclick = () => edit(s => { s.x = s.y = 0; fit(s, true); });
 $('reset').onclick = () => edit(s => {
   delete s.multicolor;
   s.black_outline=false;s.outline_areas=[];
+  delete s.scale;
   for (const k of ['mode','pattern','zones','smoothing','spacing','angle','length','colors','background','cleanup','underlay','order']) s[k] = clone(defaults[k]);
 });
 $('open').onclick = () => send('open');
@@ -554,6 +582,7 @@ $('slice').onclick = () => {
   requestSlice(true);
 };
 $('export').onclick = () => fileAction('export');
+$('tryFabric').onclick = () => fabric.open();
 $('swatches').onclick = () => showPanel('sequence');
 $('auto').onclick = () => { selectedSource=null; edit(s => { s.order=[]; s.area_threads=[]; delete s.multicolor; }); };
 for (const [id,key] of Object.entries({open:'O',save:'S',undo:'Z',redo:'⇧Z',slice:'Enter',export:'E'})) {
@@ -581,8 +610,18 @@ for (const input of smoothSliders) {
     if (sliding) anchor=history[history.length-1];
   };
 }
-const geometryChanged=(a,b)=>['width','rotation','mirror','colors','background','cleanup','precise_trace'].some(k=>a[k]!==b[k]);
+const paletteChanged=(a,b)=>['colors','background','precise_trace','adaptive_trace'].some(k=>a[k]!==b[k]);
+const geometryChanged=(a,b)=>paletteChanged(a,b) || ['width','rotation','mirror','cleanup'].some(k=>a[k]!==b[k]);
 const hasFill=mode=>mode==='fill' || mode==='both';
+const scalable=style=>hasFill(style.mode) && ['wave','zigzag','scallop','honeycomb','grain','herringbone','steps'].includes(style.pattern);
+const styleValue=(style,k)=>k==='scale' ? style.scale ?? 100 : style[k];
+const isProfileSetting=k=>k!=='pattern' && k!=='scale';
+// A legacy locked recipe includes every field implicitly. When linking it
+// back to Setup, avoid introducing a new size lock at the inherited value.
+function patternOverrides(values,keys) {
+  const inherited=keys.length===zoneFields.length && styleValue(values,'scale')===styleValue(settings,'scale');
+  return keys.filter(k=>k==='pattern' || (k==='scale' && !inherited));
+}
 // Symbolic samples help distinguish motifs at a glance. Preview remains
 // the authoritative rendering of the actual stitch paths returned by Rust.
 const motifNotes={
@@ -593,7 +632,11 @@ const motifNotes={
   scallop:'Rows of rounded arches',
   honeycomb:'Open hexagonal cells',
   diamond:'Lines crossing at ±30°',
-  ripple:'Rings from each zone’s center'
+  ripple:'Turns from each area’s center',
+  grain:'Long, uneven curves',
+  herringbone:'Interlaced diagonal ribbons',
+  lattice:'Open grid at three angles',
+  steps:'Square, stepped rows'
 };
 function motifArt(style) {
   const pattern=style.pattern;
@@ -609,6 +652,10 @@ function motifArt(style) {
     case 'crosshatch': paths='<g transform="rotate(45)">'+grid(45)+'</g>';break;
     case 'zigzag': paths=rows(repeat('l6 -4 6 4',8),5.5);break;
     case 'scallop': paths=rows(repeat('q7 -10 14 0',7),6);break;
+    case 'grain': paths=rows('M-50 1C-18 -9 -19 7 11 0S42 -4 50 0M-50 5C-21 -4 -16 12 12 4S40 1 50 4',9);break;
+    case 'herringbone': paths=rows(repeat('l8 -5h-3l8 5h-3',10),8);break;
+    case 'lattice': paths=grid(60)+rows('M-50 0H50',7);break;
+    case 'steps': paths=rows(repeat('h6v-4h6v4',8),7);break;
     case 'diamond': paths=grid(30);break;
     case 'honeycomb':
       for(let x=-45;x<=45;x+=15) {
@@ -626,39 +673,50 @@ function showMotif(style,local) {
   const hint=$(local?'zonePatternHint':'patternHint');
   hint.hidden=!hasFill(style.mode);
   if (hint.hidden) return;
-  const key=style.pattern+'-'+style.angle;
+  const key=style.pattern+'-'+style.angle+'-'+!!settings.adaptive_trace;
   if (hint.dataset.motif===key) return;
   hint.dataset.motif=key;
   hint.innerHTML=motifArt(style)+'<span>'+e(motifNotes[style.pattern])+'</span>';
   const ripple=style.pattern==='ripple';
-  const repeat=['scallop','honeycomb'].includes(style.pattern);
+  const repeat=['scallop','honeycomb','herringbone','steps'].includes(style.pattern);
   const spacing=$(local?'zoneSpacingLabel':'spacingLabel');
   const angle=$(local?'zoneAngleLabel':'angleLabel');
   spacing.textContent=ripple?'Ring spacing':'Base spacing';
   spacing.parentElement.title=ripple?'Distance between neighboring rings':'Smaller row spacing makes denser embroidery.';
-  angle.textContent=ripple?'Seam angle':'Fill angle';
-  angle.parentElement.title=ripple?'Move the starting point around each ring.':'Rotate the direction of the pattern.';
+  angle.textContent=ripple?(settings.adaptive_trace?'Start angle':'Seam angle'):'Fill angle';
+  angle.parentElement.title=ripple?'Move the start around the center.':'Rotate the direction of the pattern.';
   $(local?'zoneLength':'length').closest('label').title=repeat?'Stitch length also changes the size of the repeating motif.':'Target length between needle drops.';
-  hint.title=repeat?'Adjust stitch length to change motif size.':ripple?'Seam angle moves the start of each ring.':'Change the angle to rotate this fill.';
+  hint.title=scalable(style)?'Adjust Pattern size to resize the repeating motif.':ripple?'Move the start around the center.':'Change the angle to rotate this fill.';
 }
-const zoneFields=['mode','pattern','spacing','length','angle','underlay'];
+const zoneFields=['mode','pattern','spacing','length','angle','underlay','scale'];
 const zoneControl=k=>$('zone'+k[0].toUpperCase()+k.slice(1));
 const fixedKeys=z=>z ? z.overrides || zoneFields : [];
 const patternNames=Object.fromEntries([...$('pattern').options].map(o=>[o.value,o.textContent]));
 function syncZoneStyles(s) {
   // Save effective values too, so older readers still render the same design.
-  for (const z of s.zones) for (const k of zoneFields) if (!fixedKeys(z).includes(k)) z[k]=s[k];
+  for (const z of s.zones) {
+    for (const k of zoneFields) if (!fixedKeys(z).includes(k)) z[k]=s[k];
+    // Rust omits the standard size to preserve identities of pre-v4 designs.
+    if (z.scale===100) delete z.scale;
+  }
 }
 function spacingHint(style,local) {
   const hint=$(local?'zoneSpacingExplain':'spacingExplain');
-  const p=style.pattern, n=style.spacing, cross=['crosshatch','diamond'].includes(p);
-  const target=cross?Math.max(1,n*2.7):p==='zigzag'?n*1.35:p==='scallop'?n*1.3:
-    p==='honeycomb'?n+Math.sqrt(3)*Math.min(.5*style.length,1.38,.5+1.35*n):n;
+  const p=style.pattern, n=style.spacing, length=style.length, f=styleValue(style,'scale')/100;
+  const cross=['crosshatch','diamond','lattice'].includes(p);
+  const minimum=p==='lattice'?1.6:1;
+  const target=({
+    crosshatch:Math.max(1,n*2.7), diamond:Math.max(1,n*2.7),
+    lattice:Math.max(1.6,4.2*n), grain:n*1.08, zigzag:n*1.35, scallop:n*1.3,
+    herringbone:n+1.24*Math.max(.55,Math.min(.49*length,1.6)*f),
+    steps:n+1.2*Math.max(.46,Math.min(.52*length,1.8)*f),
+    honeycomb:n+Math.sqrt(3)*Math.max(.42,Math.min(.5*length,1.38,.5+1.35*n)*f),
+  })[p] ?? n;
   const label=p==='ripple'?'Ring spacing':'Base spacing';
   $(local?'zoneSpacingLabel':'spacingLabel').textContent=label;
   hint.hidden=!hasFill(style.mode);
   hint.textContent=(p==='honeycomb'?'Cell row pitch':p==='ripple'?'Ring target':cross?'Target per pass':'Row target')+
-    ' · '+fixed(target,2)+' mm'+(cross?' · '+fixed(1,2)+' mm minimum':'')+'. Rows fit the shape.';
+    ' · '+fixed(target,2)+' mm'+(cross?' · '+fixed(minimum,2)+' mm minimum':'')+'. Rows fit the shape.';
 }
 function extents(items) {
   let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
@@ -675,7 +733,7 @@ function updateDimensions() {
   $('dimensions').textContent='Artwork '+dimensions(size(settings))+' · Stitches '+(slicing?'…':extent?extent.size+' · Edge '+mm(extent.clearance)+' mm':'—');
 }
 const chosen=new Set();
-let groupBy='source', matchingAreas=[], quickSkip=false, originalTrace=false;
+let groupBy='source', matchingAreas=[], quickSkip=false, originalTrace=false, hoverGroup=null;
 function regionGroup(t) { return groupBy==='source'?t.source:t.thread; }
 function groupMembers(n) { return traced.filter(t=>!t.excluded && regionGroup(t)===n); }
 for(const b of all('[data-group]')) b.onclick=()=>{
@@ -722,7 +780,7 @@ function updateRecipes(action, targets=activeShapes()) {
   const updated=new Map(before);
   for (const t of targets) {
     const id=zoneKey(t), original=before.get(id);
-    const values=Object.fromEntries(zoneFields.map(key=>[key,(original||settings)[key]]));
+    const values=Object.fromEntries(zoneFields.map(key=>[key,styleValue(original||settings,key)]));
     const keys=new Set(fixedKeys(original));
     action(values,keys);
     if (!keys.size) updated.delete(id);
@@ -779,12 +837,13 @@ function renderGroups() {
   $('keptAreas').disabled=!kept.length;
   $('skippedAreas').disabled=!skipped;
   $('edgeAreas').hidden=!background.length;
-  $('upgradeTrace').hidden=settings.precise_trace || source.demo;
+  $('upgradeTrace').hidden=settings.adaptive_trace || source.demo;
   const assigned=traced.some(t=>t.thread!==fromColor(t)) || new Set(palette).size<palette.length;
   if(!assigned) groupBy='source';
   $('groupChoice').hidden=!assigned;
   for (const b of all('[data-group]')) active(b,b.dataset.group===groupBy);
-  $('zoneInstruction').textContent=quickSkip?'Tap an area to skip it. Tap again to keep it.':skipped?'Dashed areas are skipped. Select one to keep it.':groupBy==='source'?'Select a shape or a color. Select again to clear.':'Select a spool to edit all areas sewn with it.';
+  $('zoneInstruction').textContent=quickSkip?'Select an area to skip it. Select again to keep it.':
+    (skipped?'Dashed areas are skipped. ':'')+(groupBy==='source'?'Choose one shape on the hoop or a color below for all matching areas.':'Select a spool to edit all areas sewn with it.');
   const groupIds=groupBy==='source'?palette.map((id,i)=>i):[...new Set(traced.map(t=>t.thread))];
   for (const source of groupIds) {
     const areas=groupMembers(source);
@@ -839,7 +898,7 @@ function renderZone() {
   $('zoneSelection').hidden=!one;
   $('noShapes').disabled=!one;
   $('allShapes').disabled=!traced.length;
-  $('simplify').disabled=slicing;
+  $('quickSimplify').disabled=$('simplify').disabled=slicing;
   $('zoneSelection').inert=$('zoneColors').inert=$('zoneList').inert=!stableTrace();
   renderGroups(); renderList(styles);
   if (!one) return;
@@ -876,30 +935,31 @@ function renderZone() {
   const originals=targets.map(t=>styles.get(zoneKey(t)));
   const values=originals.map(z=>z||settings);
   const style=values[0];
-  const mixed=k=>values.some(v=>v[k]!==style[k]);
+  const mixed=k=>values.some(v=>styleValue(v,k)!==styleValue(style,k));
   const fill=values.some(v=>hasFill(v.mode));
   all('[data-zone-fill]').forEach(row=>row.hidden=!fill);
   $('patternTiles').hidden=!fill;
+  $('zoneScaleRow').hidden=!values.some(scalable);
   showMotif(style,true);
   $('zonePatternHint').hidden=!fill || mixed('pattern') || mixed('mode');
-  $('zoneSpacingExplain').hidden=!fill || ['pattern','spacing','length'].some(mixed);
+  $('zoneSpacingExplain').hidden=!fill || ['pattern','spacing','length','scale'].some(mixed);
   $('applyLayer').hidden=!singleSource || targets.length!==1 || group.length<2 || !fill;
   $('applyLayer').disabled=$('applyLayer').hidden;
   $('applyLayer').textContent='Copy '+patternNames[style.pattern]+' to all '+group.length+' of this color';
   const lock=originals.every(z=>fixedKeys(z).length===zoneFields.length);
   $('lockRecipe').disabled=lock;
-  $('linkProfile').disabled=!originals.some(z=>fixedKeys(z).some(k=>k!=='pattern'));
+  $('linkProfile').disabled=!originals.some(z=>fixedKeys(z).some(isProfileSetting));
   const keys=zoneFields.filter(k=>originals.some(z=>fixedKeys(z).includes(k)));
   $('inheritance').textContent=lock?'All settings locked.':!keys.length?'All settings follow Setup.':
-    keys.length===1 && keys[0]==='pattern'?'Local pattern · Density and other settings follow Setup.':'Local edits · '+keys.join(', ')+'. Other fields follow Setup.';
+    !keys.some(isProfileSetting)?'Local pattern · Density and other settings follow Setup.':'Local edits · '+keys.join(', ')+'. Other fields follow Setup.';
   for (const key of zoneFields) {
     const input=zoneControl(key);
     const overrides=originals.some(z=>fixedKeys(z).includes(key));
     const follow=$('inherit-'+key);
-    follow.hidden=!overrides;
+    follow.hidden=!overrides || input.closest('label').hidden;
     if(input.type==='checkbox') { input.checked=style[key]; input.indeterminate=mixed(key); }
     else if(input.tagName==='SELECT') { input.value=mixed(key)?'':style[key]; }
-    else if(input!==document.activeElement) { input.placeholder=mixed(key)?'Mixed':''; input.value=mixed(key)?'':mm(style[key],2); }
+    else if(input!==document.activeElement) { input.placeholder=mixed(key)?'Mixed':''; input.value=mixed(key)?'':mm(styleValue(style,key),2); }
   }
   for(const b of all('[data-motif-choice]')) active(b,!mixed('pattern') && b.dataset.motifChoice===style.pattern);
 }
@@ -911,6 +971,43 @@ $('patternTiles').onclick=ev=>{
   if (btn) applyField('pattern',btn.dataset.motifChoice);
 };
 $('pattern').onchange=ev=>edit(s=>s.pattern=ev.target.value);
+$('quickSimplify').onclick=()=>$('simplify').click();
+$('profileGuide').onclick=()=>{
+  if (!settings || busy()) return;
+  const names={auto:'Everyday designs',woven:'Cotton and canvas',light:'Thin, delicate fabrics',
+    knit:'Stretchy T-shirts',towel:'Looped surfaces',logo:'Solid shapes and lettering',outline:'Line drawings'};
+  const choices=Object.entries(profiles).map(([id,values])=>{
+    const title=$('profile').querySelector('[value="'+id+'"]').textContent;
+    const hint=id==='outline'?'No fill':fixed(values[1],2)+' mm';
+    return '<button data-profile-choice="'+id+'" aria-pressed="'+(id===$('profile').value)+'">'+
+      '<i aria-hidden="true" class="fabricSample '+id+'">'+(id==='auto'?icon('needle'):id==='logo'?'A':id==='outline'?icon('star'):'')+'</i>'+
+      '<span><b>'+e(title)+'</b> · '+names[id]+'<small>'+values[6]+'</small></span><strong>'+hint+'</strong>'+icon('right')+'</button>';
+  }).join('');
+  modal('Choose a profile','<p class="choiceNote">Start with the fabric or look you want. Each profile sets stitch density and support. Your chosen fill pattern stays in place.</p><div id="profileChoices">'+choices+'</div>');
+  all('[data-profile-choice]').forEach(b=>b.onclick=()=>{
+    $('dialog').close();
+    $('profile').value=b.dataset.profileChoice;
+    $('profile').dispatchEvent(new Event('change'));
+  });
+};
+$('browsePatterns').onclick=()=>{
+  if (!settings || busy()) return;
+  const choices=Object.entries(patternNames).map(([pattern,name])=>
+    '<button data-fill-choice="'+pattern+'" aria-pressed="'+(settings.pattern===pattern)+'">'+
+    motifArt({pattern,angle:0})+'<b>'+e(name)+'</b><small>'+e(motifNotes[pattern])+'</small></button>').join('');
+  const modeNotice=hasFill(settings.mode)?'Choose a fill for the design. Custom zones keep their own pattern.':
+    'Choosing a pattern enables Fill + outline. Your spacing and angle stay the same.';
+  modal('Fill patterns','<p class="choiceNote">'+modeNotice+'</p><div id="fillChoices">'+choices+'</div>'+
+    '<p class="choiceNote">For a different pattern in one area or color, open Zones and select it there.</p>');
+  all('[data-fill-choice]').forEach(b=>b.onclick=()=>{
+    $('dialog').close();
+    edit(s=>{
+      s.pattern=b.dataset.fillChoice;
+      if (!hasFill(s.mode)) s.mode='both';
+    });
+    setView('stitches');
+  });
+};
 function openAreas(){
   if (!settings) return;
   showPanel('zonePanel'); setView('trace'); renderZone(); $('zonePanel').scrollTop=0;
@@ -921,7 +1018,7 @@ $('skipAreas').onclick=()=>{
   clearSelection(); setView('trace'); renderZone(); $('zonePanel').scrollTop=0;
   if(quickSkip)toast('Tap to skip or keep · Dashed areas will not sew');
 };
-$('upgradeTrace').onclick=()=>edit(s=>s.precise_trace=true);
+$('upgradeTrace').onclick=()=>edit(s=>{s.precise_trace=true; s.adaptive_trace=true;});
 // Inspections run on a disposable settings copy. Late replies cannot replace
 // the active stitch plan, dirty the project or enable a different candidate.
 const inspectBase=1_000_000_000;
@@ -1004,7 +1101,9 @@ $('simplify').onclick=()=>{
   $('reduceDetail').oninput=$('reduceColors').oninput=inspect;
   for(const b of all('[data-clean]'))b.onclick=()=>{$('reduceDetail').value=b.dataset.clean;inspect();};
   $('pickSmall').onclick=()=>{
-    $('dialog').close();$('multiPick').checked=false;selectAreas(tiny);
+    $('dialog').close();
+    if ($('zonePanel').hidden) openAreas();
+    $('multiPick').checked=false;selectAreas(tiny);
   };
   $('leaveSimple').onclick=()=>$('dialog').close();
   $('applySimple').onclick=()=>{
@@ -1020,6 +1119,10 @@ $('skippedAreas').onclick=()=>selectAreas(traced.filter(t=>t.excluded));
 $('pickAgain').onclick=()=>{$('zonePanel').scrollTop=0;setView('trace');};
 $('clearPick').onclick=()=>{selectAreas([]);$('zonePanel').scrollTop=0;};
 $('doneZones').onclick=()=>{showPanel('setup');setView('stitches');};
+$('finishZone').onclick=()=>{
+  $('doneZones').click();
+  document.querySelector('[data-panel="setup"]').focus({preventScroll:true});
+};
 $('previewZone').onclick=()=>setView('stitches');
 $('chooseZone').onclick=()=>{setView('trace');scrollSelection();};
 $('zoneGuide').onclick=()=>$('guide').click();
@@ -1028,7 +1131,10 @@ $('applyLayer').onclick=()=>{
   if (shape) applyField('pattern',$('zonePattern').value,bySource(shape.source));
 };
 $('lockRecipe').onclick=()=>updateRecipes((v,keys)=>zoneFields.forEach(k=>keys.add(k)));
-$('linkProfile').onclick=()=>updateRecipes((v,keys)=>{const keep=keys.has('pattern'); keys.clear(); if(keep)keys.add('pattern');});
+$('linkProfile').onclick=()=>updateRecipes((v,keys)=>{
+  const keep=patternOverrides(v,[...keys]);
+  keys.clear();keep.forEach(k=>keys.add(k));
+});
 $('zoneReset').onclick=()=>updateRecipes((v,keys)=>keys.clear());
 $('clearZones').onclick=()=>edit(s=>s.zones=[]);
 $('restoreZone').onclick=()=>setExcluded(selectedShapes(),false);
@@ -1039,8 +1145,18 @@ $('noShapes').onclick=()=>selectAreas([]);
 $('sameColor').onclick=()=>selectAreas(bySource(selectedShapes()[0].source));
 $('zoneColors').onclick=ev=>{
   const button=ev.target.closest('[data-color]');
+  hoverGroup=null;
   if (button) selectAreas(groupMembers(Number(button.dataset.color)),isMulti(ev),true);
 };
+if (desktop) {
+  const peek=ev=>{
+    const b=ev.target.closest('[data-color]');
+    hoverGroup=b && (ev.type==='pointerover' || b.matches(':focus-visible'))?Number(b.dataset.color):null;
+    scheduleDraw();
+  };
+  $('zoneColors').onpointerover=$('zoneColors').onfocusin=peek;
+  $('zoneColors').onpointerleave=$('zoneColors').onfocusout=()=>{hoverGroup=null;scheduleDraw();};
+}
 $('zoneList').ontoggle=()=>{ if (settings) renderZone(); };
 $('zoneSearch').oninput=()=>{pageIndex=0; renderZone();};
 $('zoneSearch').onkeydown=ev=>{
@@ -1053,7 +1169,7 @@ $('selectMatches').onclick=ev=>{
   $('zoneList').open=false;
 };
 $('adoptProfile').onclick=()=>{
-  const changed=settings.zones.filter(z=>fixedKeys(z).some(k=>k!=='pattern')).length;
+  const changed=settings.zones.filter(z=>fixedKeys(z).some(isProfileSetting)).length;
   if (!changed) return;
   modal('Use the profile for every pattern?', '<p>Keep all local patterns. Link other settings on '+fmt(changed)+(changed===1?' area':' areas')+
     ' to Setup, including stitch type, spacing, length, angle and underlay. Locked recipes will also change. This can clear pinned pauses.</p>'+
@@ -1062,7 +1178,7 @@ $('adoptProfile').onclick=()=>{
   $('applyProfileAll').onclick=()=>{
     $('dialog').close();
     edit(s=>{
-      s.zones=s.zones.filter(z=>fixedKeys(z).includes('pattern')).map(z=>({...z,overrides:['pattern']}));
+      s.zones=s.zones.map(z=>({...z,overrides:patternOverrides(z,fixedKeys(z))})).filter(z=>z.overrides.length);
     });
   };
 };
@@ -1113,7 +1229,7 @@ for (const key of zoneFields) {
     else if (input.classList.contains('measurement')) {
       const n=readNumber(input);
       if (!Number.isFinite(n)) { input.blur(); renderZone(); dirty(); return; }
-      const d=key==='spacing'?100:key==='angle'?1:10;
+      const d=key==='spacing'?100:['angle','scale'].includes(key)?1:10;
       value=Math.round(clamp(n,Number(input.min),Number(input.max))*d)/d;
       input.value=mm(value,2);
     }
@@ -1383,7 +1499,7 @@ function updateStats() {
   const warnings = plan?.warnings || [];
   const ok = !slicing && total > 0 && !invalid;
   $('export').disabled = !ok || !!drag;
-  $('export').title = invalid || (slicing ? 'Waiting for preview…' : 'Export JEF ('+mod+'E)');
+  $('showSheet').disabled = $('openSheet').disabled = $('tryFabric').disabled = !total || slicing || !!drag;
   $('slice').disabled = slicing;
   $('stitches').textContent = fmt(total);
   $('threads').textContent = colors;
@@ -1402,6 +1518,7 @@ function updateStats() {
   $('issue').hidden = !invalid;
   $('issue').innerHTML = icon('warning')+'<span>'+e(invalid)+'</span>'+icon('right');
   $('issue').title = invalid;
+  updatePreviewTools();
   updatePlayhead();
 }
 // A position counts completed stitches. At a stop, the section on the right
@@ -1415,8 +1532,8 @@ function playheadDetails(point, editing=false) {
   if (slicing) info = 'Updating stitch plan…';
   else if (!total) info = 'No stitches to preview.';
   else if (point===null) info = 'Enter a whole number from 0 to '+fmt(total)+'.';
-  else if (point===0) info = 'Load first '+thread(next.id)+' · Move inside a section to pin.';
-  else if (point===total) info = 'Finished '+thread(section.id)+' · End of design. Pin inside a section.';
+  else if (point===0) info = 'Load first '+thread(next.id)+' · Play to preview the stitch order.';
+  else if (point===total) info = desktop?'Full design · Choose a stitch on the timeline to add a pause.':'Full design · Select a stitch for an extra pause.';
   else if (boundary) {
     const finished = 'Finished '+thread(section.id);
     info = section.id===next.id
@@ -1440,7 +1557,27 @@ function playheadDetails(point, editing=false) {
   return info;
 }
 const goToStitch = $('goToStitch');
+function syncPartialPreview() {
+  const part=view==='stitches' && !!total && position<total && !slicing;
+  const btn=$('wholePreview');
+  if (btn.hidden===part) {
+    $('stitchTotal').hidden=part;
+    btn.hidden=!part;
+  }
+  if (part) {
+    const percent=Math.max(0,Math.floor(position/total*100))+'%';
+    if ($('visiblePercent').textContent!==percent) $('visiblePercent').textContent=percent;
+    btn.title=fmt(position)+' of '+fmt(total)+' stitches shown. Export includes every stitch.';
+    btn.setAttribute('aria-label','Show the full design. '+btn.title);
+  }
+  const action=$('export');
+  const label=invalid || (slicing ? 'Waiting for preview…' : part ? 'Export the entire design · '+fmt(total)+' stitches' : 'Export JEF ('+mod+'E)');
+  if(action.title!==label)action.title=label;
+}
+$('wholePreview').onclick=()=>{seek(total);$('play').focus({preventScroll:true});};
 function updatePlayhead() {
+  syncPartialPreview();
+  highlightStep();
   $('seek').value = position;
   $('position').textContent = fmt(position);
   $('total').textContent = fmt(total);
@@ -1536,30 +1673,422 @@ $('play').onclick = play;
 $('seek').oninput = ev => seek(Number(ev.target.value));
 $('previous').onclick = () => seek([...sections].reverse().find(s => s.start < position)?.start || 0);
 $('next').onclick = () => seek(sections.find(s => s.end > position)?.end || total);
-$('status').onclick = $('issue').onclick = () => {
-  if (slicing) return;
-  let body = invalid ? '<h3>Export blocked</h3><p>'+e(invalid)+'</p>' : '<p>The stitch plan passed the file checks. Confirm the hoop and preview the design before sewing.</p>';
-  for (const msg of plan?.warnings || []) body+='<p>'+e(msg)+'</p>';
+// Read the actual machine sections, including pins, recolored areas and the
+// finishing outline. They need not correspond one-to-one with source layers.
+function showSheet(checks=false) {
+  if (!settings || slicing || busy() || drag || dragRow) return;
+  pause();
+  const generation=lastRequest;
+  let body=invalid ? '<p class="sheetAlert"><b>Export blocked</b> · '+e(invalid)+'</p>' :
+    checks ? '<p class="sheetReady">'+icon('good')+'File checks passed. Check placement and test on a scrap of your fabric.</p>' : '';
+  for (const msg of plan?.warnings || []) body+='<p class="sheetAlert">'+e(msg)+'</p>';
   if (sections.length) {
-    const ranges = layerRanges(layers()) || [];
-    body+='<h3>Stitch plan</h3><p>'+fmt(total)+' stitches · '+sections.length+' sections · '+sections.reduce((n,s) => n+s.travel.length,0)+' jumps</p>';
-    sections.forEach((section,i) => {
-      const ids = ranges.filter(r => r.start<r.end && r.end>section.start && r.start<section.end).map(r => r.source+1);
-      const action = !i ? 'Load first' : sections[i-1].id===section.id ? 'Pause · Keep this spool' : 'Load next';
-      const label = ids.length ? (ids.length===1?'Layer ':'Layers ')+ids.join(', ')+' · ' : '';
-      body+='<button class="planRow" data-seek="'+section.start+'">'+spool(section.id)+
-        '<span>'+(i+1)+'. '+e(thread(section.id))+'<small>'+label+action+'</small></span>'+
-        '<small>'+fmt(section.end-section.start)+' stitches</small>'+icon('right')+'</button>';
+    const changes=sections.filter((s,i)=>i && s.id!==sections[i-1].id).length;
+    const pauses=sections.length-1-changes;
+    const jumps=sections.reduce((n,s)=>n+s.travel.length,0);
+    const ranges=layerRanges(layers()) || [];
+    const metrics=[fmt(total)+(total===1?' stitch':' stitches'),threadCount(new Set(sections.map(s=>s.id)).size,'spool'),threadCount(sections.length-1,'stop'),threadCount(jumps,'jump')];
+    body+='<div class="sheetSummary"><strong>'+e($('filename').textContent)+'</strong><span>Hoop '+e(settings.hoop)+' · '+dimensions(hoops[settings.hoop])+'</span>'+
+      '<div>'+metrics.map(v=>'<span>'+v+'</span>').join('')+'</div></div>'+
+      '<h3>Sewing order</h3><p class="sheetHint">Select a row to pause just before that section. Press Play to watch it sew.</p><div class="sheetSections">';
+    sections.forEach((s,i)=>{
+      const ids=ranges.filter(r=>r.start<r.end && r.end>s.start && r.start<s.end).map(r=>r.source+1);
+      const same=i>0 && sections[i-1].id===s.id;
+      const action=!i?'Load first':same?'Pause · Keep this spool':'Change thread';
+      const layers=ids.length ? ' · '+(ids.length===1?'Layer ':'Layers ')+ids.join(', ') : '';
+      body+='<button class="planRow" data-seek="'+s.start+'" title="Pause before stitch '+fmt(s.start+1)+'"><span class="stepNumber">'+(i+1)+'</span>'+spool(s.id)+
+        '<span><b>'+e(thread(s.id))+'</b><small'+(same?' class="sameSpool"':'')+'>'+action+layers+'</small></span>'+
+        '<span class="stepRange">'+fmt(s.end-s.start)+'<small>'+fmt(s.start+1)+'–'+fmt(s.end)+'</small></span>'+icon('right')+'</button>';
     });
+    body+='</div><p class="sheetHint">'+threadCount(changes,'thread change')+' · '+threadCount(pauses,'same-thread pause')+'</p>';
+    if (pauses) body+='<p class="sheetAlert">Same-thread pauses are experimental. A placeholder color may appear. Keep the current spool and test on scraps.</p>';
+    if (desktop && !invalid) body+='<div class="sheetSave"><span>Open the saved HTML in a browser to print.</span><button class="primary" id="saveSheet">'+icon('download')+'Save run sheet</button></div>';
   }
-  modal('Design checks',body);
-  all('[data-seek]').forEach(b => b.onclick = () => { $('dialog').close(); seek(Number(b.dataset.seek)); });
-};
+  modal(checks?'Design checks':'Thread run sheet',body);
+  all('[data-seek]').forEach(b=>b.onclick=()=>{
+    $('dialog').close();
+    if (generation===lastRequest && !slicing) seek(Number(b.dataset.seek));
+  });
+  if ($('saveSheet')) $('saveSheet').onclick=()=>{
+    $('dialog').close();
+    if (generation===lastRequest && !slicing && !invalid && !busy()) fileAction('sheet');
+  };
+}
+$('showSheet').onclick=$('openSheet').onclick=()=>showSheet();
+$('status').onclick=$('issue').onclick=()=>showSheet(true);
 
 // All preview geometry uses millimeters relative to the center of the hoop.
 // The preview works in CSS pixels and only scales for device pixels at paint time.
 const canvas = $('canvas'), ctx = canvas.getContext('2d');
 let frame = 0, drag = null, hover = false, hoveredShape = null, traced = [];
+// Fabric is an editor-only proofing surface. Its state never enters a project,
+// the Rust settings, a retrace, the undo stack or the machine file.
+const canvasSurface={kind:'cotton',color:'#fbfaf4'};
+let rememberCanvas=false, canvasDraft=null;
+function applySurface(value) {
+  Object.assign(canvasSurface,value);
+  document.documentElement.style.setProperty('--fabric-color',value.color);
+  const title=fabricTypes[value.kind]+' · '+value.color.toUpperCase()+' · Canvas fabric and color';
+  $('canvasFabric').title=title;
+  if($('canvasPhone'))$('canvasPhone').title=title;
+}
+function proofSurface() {
+  return canvasDraft && $('dialog').open && $('surfacePreview') ? canvasDraft : canvasSurface;
+}
+const fabricTypes={plain:'Plain',cotton:'Cotton',linen:'Linen',denim:'Denim',knit:'Knit',towel:'Toweling'};
+const canvasPalette={
+  Ivory:'#fbfaf4',White:'#ffffff',Flax:'#dec9a7',Sand:'#b4926b',Rose:'#efb7b0',Coral:'#c6604b',
+  Sage:'#9eaf93',Pine:'#315848',Sky:'#a4c7d2',Indigo:'#345278',Navy:'#202e44',Charcoal:'#212325'
+};
+const rgbFromHex=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+function darkColor(rgb) {
+  const [r,g,b]=rgb.map(n=>n<11?n/3294.6:((n/255+.055)/1.055)**2.4);
+  return .2126*r+.7152*g+.0722*b<.18;
+}
+// Derive one seamless height texture per material. Shade in the selected color,
+// keeping both shadows on white cloth and raised strands on very dark cloth.
+const fabricRelief=new Map(), fabricTiles=new Map();
+const tileSide=192;
+function makeRelief(kind) {
+  if (fabricRelief.has(kind)) return fabricRelief.get(kind);
+  const relief=new Float32Array(tileSide*tileSide);
+  const tau=Math.PI*2;
+  for (let y=0,i=0;y<tileSide;y++) for (let x=0;x<tileSide;x++,i++) {
+    const u=x/tileSide,v=y/tileSide;
+    const grain=Math.sin(x*3721+y*4537+x*y*3);
+    let lift=0;
+    if (kind==='cotton' || kind==='linen') {
+      const rough=kind==='linen', n=rough?18:32;
+      const a=u*n+(rough?.08*Math.sin(tau*(2*v+3*u)):0);
+      const b=v*n+(rough?.1*Math.cos(tau*(4*u+v)):0);
+      const weft=(Math.cos(Math.PI*(a-.5))*Math.cos(Math.PI*(b-.5))+1)/2;
+      const warp=-Math.cos(tau*a)*(1-weft)-Math.cos(tau*b)*weft;
+      lift=warp*(rough?.13:.075)+grain*.022+(rough?.034*Math.sin(tau*(a+v)):0);
+    } else if (kind==='denim') {
+      lift=.105*Math.sin(tau*(18*u+12*v))+.05*Math.sin(tau*36*u)+.04*grain;
+    } else if (kind==='knit') {
+      const rib=Math.abs((u*10)%1-.5);
+      lift=-.11*Math.cos(tau*10*u)-.08*Math.sin(tau*(10*v+rib*1.6))+.025*grain;
+    } else if (kind==='towel') {
+      const a=(u*12+.23*Math.sin(tau*5*v))%1;
+      const b=(v*12+.26*Math.cos(tau*7*u))%1;
+      const radius=Math.hypot((a+1)%1-.5,(b+1)%1-.5);
+      lift=.13*Math.sin(radius*16)+.07*grain;
+    }
+    relief[i]=lift;
+  }
+  fabricRelief.set(kind,relief);
+  return relief;
+}
+function fabricTile(kind,color) {
+  const cached=fabricTiles.get(kind);
+  if (cached?.color===color) return cached;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=tileSide;
+  const c=tile.getContext('2d'), pixels=c.createImageData(tileSide,tileSide);
+  const relief=makeRelief(kind), base=rgbFromHex(color);
+  for(let i=0;i<relief.length;i++) {
+    const d=relief[i];
+    for(let k=0;k<3;k++)pixels.data[4*i+k]=base[k]+d*(d>0?255-base[k]:base[k]);
+    pixels.data[4*i+3]=255;
+  }
+  c.putImageData(pixels,0,0);
+  // Prefilter at low zoom so repeating threads don't alias as the hoop moves.
+  const levels=[tile];
+  for(let width=tileSide/2;width>=24;width/=2) {
+    const small=document.createElement('canvas');
+    small.width=small.height=width;
+    small.getContext('2d').drawImage(levels[levels.length-1],0,0,width,width);
+    levels.push(small);
+  }
+  const entry={color,levels};
+  fabricTiles.set(kind,entry);
+  return entry;
+}
+function layFabric(c,{color,kind},x,y,w,h,scale) {
+  c.save();
+  c.fillStyle=color;
+  c.fillRect(x,y,w,h);
+  if (kind!=='plain') {
+    const {levels}=fabricTile(kind,color);
+    const density=12*scale*Math.abs(c.getTransform().a);
+    const tile=levels.find(t=>t.width<=density*1.65) || levels[levels.length-1];
+    const factor=12*scale/tile.width;
+    const pattern=c.createPattern(tile,'repeat');
+    if (pattern) {
+      c.scale(factor,factor);
+      c.fillStyle=pattern;
+      c.globalAlpha=clamp(density/22,.15,1);
+      c.fillRect(x/factor,y/factor,w/factor,h/factor);
+    }
+  }
+  c.restore();
+}
+// Compare nearby colors in Oklab. The hint is advisory. Thread sheen, the
+// density of a fill and the lighting can change the visible contrast.
+function threadLab(rgb) {
+  const [r,g,b]=rgb.map(n=>n<11?n/3294.6:((n/255+.055)/1.055)**2.4);
+  const l=Math.cbrt(.41222*r+.53633*g+.05145*b);
+  const m=Math.cbrt(.21190*r+.68070*g+.10740*b);
+  const s=Math.cbrt(.08830*r+.28172*g+.62998*b);
+  return [.21045*l+.79362*m-.00407*s,1.978*l-2.42859*m+.45059*s,.0259*l+.78277*m-.80867*s];
+}
+function chooseCanvas() {
+  if (!settings || busy() || drag || dragRow) return;
+  pause();
+  const dialog=$('dialog');
+  const draft={...canvasSurface};
+  canvasDraft=draft;
+  dialog.classList.add('canvasChooser');
+  dialog.addEventListener('close',()=>{
+    if (canvasDraft!==draft) return;
+    canvasDraft=null;
+    dialog.classList.remove('canvasChooser');
+    scheduleDraw();
+  },{once:true});
+  const matched=({auto:'cotton',woven:'cotton',light:'linen',knit:'knit',towel:'towel'})[$('profile').value];
+  const colors=Object.entries(canvasPalette).map(([name,value])=>'<button data-canvas-color="'+value+'" title="'+name+'" aria-label="'+name+'" style="background:'+value+';color:'+(darkColor(rgbFromHex(value))?'#fff':'#10261e')+'">'+icon('check')+'</button>').join('');
+  const types=Object.entries(fabricTypes).map(([id,name])=>'<button data-material="'+id+'"><canvas width="250" height="76" aria-hidden="true"></canvas>'+name+'</button>').join('');
+  const channels=['Red','Green','Blue'].map((name,i)=>'<label>'+name+'<input type="range" min="0" max="255" step="1" data-rgb="'+i+'"><output></output></label>').join('');
+  modal('Canvas fabric',
+    '<p class="choiceNote">Preview only. Your profile and stitches stay the same.</p>'+
+    '<div class="surfacePreview"><canvas id="surfacePreview" width="912" height="196" aria-label="Design and threads on this fabric"></canvas></div><div id="canvasCaption" role="status"></div>'+
+    '<div class="surfaceTitle"><h3>Texture</h3>'+(matched?'<button id="matchProfile" class="text">Match profile · '+fabricTypes[matched]+'</button>':'')+'</div>'+
+    '<div id="fabricChoices">'+types+'</div>'+
+    '<div class="surfaceTitle"><h3>Color</h3><label>Hex <input id="canvasHex" inputmode="text" autocomplete="off" spellcheck="false" maxlength="7" aria-describedby="canvasHexHint"></label></div>'+
+    '<div id="canvasColors">'+colors+'</div>'+
+    '<p role="status" id="canvasHexHint" hidden>Enter a six-digit color, such as #345278.</p>'+
+    '<details id="mixCanvas"><summary>Mix a custom color</summary>'+channels+'</details>'+
+    '<div class="surfaceActions"><button id="defaultCanvas" class="text">Reset</button><button id="cancelCanvas" class="outline">Cancel</button><button id="applyCanvas" class="primary">Apply to canvas</button></div>');
+  const hex=$('canvasHex'), inputs=all('[data-rgb]');
+  // A cached miniature keeps the RGB sliders responsive on long stitch plans.
+  const mini=document.createElement('canvas');
+  mini.width=300; mini.height=196;
+  const threads=[...new Set(sections.map(s=>s.id))];
+  if (total) {
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(const section of sections) for(const {x,y,px,py} of section.points) {
+      x0=Math.min(x0,x,px); y0=Math.min(y0,y,py);
+      x1=Math.max(x1,x,px); y1=Math.max(y1,y,py);
+    }
+    const c=mini.getContext('2d');
+    const k=Math.min(260/Math.max(1,x1-x0),162/Math.max(1,y1-y0));
+    c.translate(150,98); c.scale(k,k); c.translate(-(x0+x1)/2,-(y0+y1)/2);
+    c.lineCap=c.lineJoin='round';
+    c.lineWidth=Math.max(.4,1.35/k);
+    for(const section of sections) {
+      c.strokeStyle=css(section.id);
+      c.stroke(section.path);
+    }
+  }
+  const drawSample=()=>{
+    const sample=$('surfacePreview'), c=sample.getContext('2d');
+    layFabric(c,draft,0,0,sample.width,sample.height,20);
+    const shade=rgbFromHex(draft.color),lab=threadLab(shade);
+    c.drawImage(mini,0,0);
+    if (total) {
+      c.fillStyle=darkColor(shade)?'#ffffff40':'#152b2533';
+      c.fillRect(300,30,2,136);
+    }
+    const spacing=Math.min(115,560/Math.max(1,threads.length));
+    const close=[];
+    c.lineCap='round';
+    threads.forEach((id,i)=>{
+      const x=606+(i-threads.length/2+.5)*spacing;
+      const half=spacing*.36;
+      const other=threadLab(chart.get(id).rgb);
+      const delta=Math.hypot(...other.map((n,j)=>lab[j]-n));
+      // Dark dyed cloth can obscure navy and deep green strands even
+      // when the hue looks different on a backlit display.
+      if(delta<(darkColor(shade)?.125:.090)) close.push({id,delta});
+      c.beginPath();
+      for (let y=53;y<145;y+=5) { c.moveTo(x-half,y+5);c.lineTo(x+half,y-5); }
+      c.strokeStyle=css(id);c.lineWidth=4.5;c.stroke();
+      c.strokeStyle='#ffffff38';c.lineWidth=1.3;c.stroke();
+    });
+    const colorName=Object.keys(canvasPalette).find(n=>canvasPalette[n]===draft.color) || draft.color.toUpperCase();
+    const label=colorName+' · '+fabricTypes[draft.kind];
+    const caption=$('canvasCaption');
+    const nearest=close.sort((a,b)=>a.delta-b.delta)[0];
+    const others=close.length>1?' and '+(close.length-1)+(close.length===2?' other':' others'):'';
+    const hint=nearest ? thread(nearest.id)+others+' may blend in' :
+      (total ? threads.length+(threads.length===1?' thread':' threads') : 'No stitches yet');
+    caption.classList.toggle('lowContrast',!!nearest);
+    caption.innerHTML='<strong>'+e(label)+'</strong><span>'+e(hint)+'</span>';
+    sample.setAttribute('aria-label',label+' · '+(threads.map(thread).join(', ') || hint));
+  };
+  function updateDraft(typed=false) {
+    if (!typed) hex.value=draft.color.toUpperCase();
+    hex.removeAttribute('aria-invalid');
+    $('applyCanvas').disabled=false;
+    $('canvasHexHint').hidden=true;
+    const rgb=rgbFromHex(draft.color);
+    inputs.forEach((el,i)=>{el.value=rgb[i];el.nextElementSibling.value=rgb[i];});
+    for (const b of all('[data-material]')) {
+      const kind=b.dataset.material, tile=b.firstElementChild;
+      layFabric(tile.getContext('2d'),{...draft,kind},0,0,tile.width,tile.height,20);
+      active(b,draft.kind===kind);
+    }
+    all('[data-canvas-color]').forEach(b=>active(b,draft.color===b.dataset.canvasColor));
+    drawSample();
+    scheduleDraw();
+  }
+  all('[data-material]').forEach(b=>b.onclick=()=>{draft.kind=b.dataset.material;updateDraft();});
+  all('[data-canvas-color]').forEach(b=>b.onclick=()=>{draft.color=b.dataset.canvasColor;updateDraft();});
+  if (matched) $('matchProfile').onclick=()=>{draft.kind=matched;updateDraft();};
+  hex.oninput=()=>{
+    if (!/^#?[0-9a-f]{6}$/i.test(hex.value.trim())) {
+      hex.setAttribute('aria-invalid','true'); $('applyCanvas').disabled=true;
+      $('canvasHexHint').hidden=false; return;
+    }
+    draft.color='#'+hex.value.trim().slice(-6).toLowerCase();
+    updateDraft(true);
+  };
+  hex.onkeydown=ev=>{if(ev.key==='Enter'){ ev.preventDefault();$('applyCanvas').click(); }};
+  inputs.forEach(el=>el.oninput=()=>{
+    draft.color='#'+inputs.map(input=>input.valueAsNumber.toString(16).padStart(2,'0')).join('');
+    updateDraft();
+  });
+  $('defaultCanvas').onclick=()=>{draft.kind='cotton';draft.color=canvasPalette.Ivory;updateDraft();};
+  $('cancelCanvas').onclick=()=>$('dialog').close();
+  $('applyCanvas').onclick=()=>{
+    applySurface(draft);
+    if(rememberCanvas) send('surface',{surface:{kind:draft.kind,rgb:rgbFromHex(draft.color)}});
+    $('dialog').close(); scheduleDraw();
+  };
+  updateDraft();
+}
+$('canvasFabric').onclick=chooseCanvas;
+
+// The rail and the timeline index actual stops, including same-thread pauses.
+// Previewing through a section never hides a layer in the exported design.
+function updatePreviewTools() {
+  syncPartialPreview();
+  if (!desktop) return;
+  const preview=view==='stitches' && !!plan && !!total;
+  $('compare').hidden=view!=='stitches';
+  $('compare').disabled=!preview || slicing || !!drag || !image?.naturalWidth;
+  $('splitHandle').hidden=!preview || !comparing || !!drag?.preview;
+  $('runSteps').hidden=!preview || slicing || !!drag || comparing;
+  if ($('runSteps').hidden) $('stepHint').hidden=true;
+  $('seekHint').hidden=true;
+}
+function renderRunSteps() {
+  if (!desktop) return;
+  const rail=$('runSteps');
+  rail.innerHTML='<button data-all-steps title="Show the full design" aria-label="Show the full design">'+icon('layers')+'</button>'+
+    sections.map((s,i)=>{
+      const [r,g,b]=chart.get(s.id)?.rgb || [90,90,90];
+      const dark=darkColor([r,g,b]);
+      const label='Preview through section '+(i+1)+', '+thread(s.id)+', stitch '+fmt(s.end);
+      return '<button data-step="'+i+'" style="--spool:'+css(s.id)+';--number:'+(dark?'white':'#06110e')+'" aria-label="'+e(label)+'">'+(i+1)+'</button>';
+    }).join('');
+  rail.dataset.current='';
+  $('stepHint').hidden=true;
+  updatePreviewTools();
+}
+function highlightStep() {
+  if (!desktop || !total || slicing) return;
+  const rail=$('runSteps');
+  const current=position===total?'all':String(sections.findIndex(s=>position<=s.end));
+  if (rail.dataset.current===current) return;
+  rail.dataset.current=current;
+  rail.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  rail.querySelector(current==='all'?'[data-all-steps]':'[data-step="'+current+'"]')?.setAttribute('aria-current','step');
+}
+$('runSteps').onclick=ev=>{
+  const btn=ev.target.closest('button');
+  if (!btn || slicing || !total) return;
+  seek(btn.hasAttribute('data-all-steps')?total:sections[Number(btn.dataset.step)].end);
+};
+function stepHint(ev) {
+  const b=ev.target.closest('[data-step]');
+  const tip=$('stepHint');
+  if (!b || slicing) {tip.hidden=true;return;}
+  const i=Number(b.dataset.step), s=sections[i];
+  const y=b.getBoundingClientRect().top-$('viewport').getBoundingClientRect().top;
+  tip.style.top=Math.round(y+15)+'px';
+  tip.innerHTML='<b>'+e(thread(s.id))+'</b><br>Preview to stitch '+fmt(s.end);
+  tip.hidden=false;
+}
+$('runSteps').onpointerover=$('runSteps').onfocusin=stepHint;
+$('runSteps').onpointerleave=$('runSteps').onfocusout=$('runSteps').onscroll=()=>$('stepHint').hidden=true;
+$('seek').onpointermove=ev=>{
+  if (!desktop || slicing || !total || ev.buttons) return;
+  const box=$('seek').getBoundingClientRect(), tip=$('seekHint');
+  const ratio=clamp((ev.clientX-box.left-7)/Math.max(1,box.width-14),0,1);
+  const pos=Math.round(ratio*total);
+  const section=sections.find(s=>s.end>=pos);
+  tip.textContent=fmt(pos)+' · '+thread(section.id);
+  tip.hidden=false;
+  tip.style.left=(7+ratio*(box.width-14))+'px';
+};
+$('seek').onpointerleave=$('seek').onpointerdown=()=>$('seekHint').hidden=true;
+function setComparison(on) {
+  comparing=!!on;
+  if (!comparing) splitPointer=null;
+  active($('compare'),comparing);
+  updatePreviewTools();
+  scheduleDraw();
+}
+$('compare').onclick=()=>{
+  if (!settings || $('compare').disabled) return;
+  setComparison(!comparing);
+  if (comparing) {
+    split=50;
+    $('splitHandle').focus({preventScroll:true});
+  }
+};
+function moveSplit(ev) {
+  const box=canvas.getBoundingClientRect();
+  split=clamp(Math.round(100*(ev.clientX-box.left-22)/(box.width-22)),0,100);
+  scheduleDraw();
+}
+$('splitHandle').onpointerdown=ev=>{
+  if (ev.button!==0 || splitPointer!==null) return;
+  splitPointer=ev.pointerId;
+  $('splitHandle').setPointerCapture(splitPointer);
+  moveSplit(ev);
+};
+$('splitHandle').onpointermove=ev=>{ if (splitPointer===ev.pointerId) moveSplit(ev); };
+$('splitHandle').onpointerup=$('splitHandle').onpointercancel=$('splitHandle').onlostpointercapture=ev=>{
+  if (splitPointer===ev.pointerId) splitPointer=null;
+};
+$('splitHandle').onkeydown=ev=>{
+  const delta=ev.shiftKey?10:1;
+  const next={ArrowLeft:split-delta,ArrowRight:split+delta,ArrowDown:split-delta,
+    ArrowUp:split+delta,Home:0,End:100}[ev.key];
+  if (next!==undefined) {
+    ev.preventDefault(); split=clamp(next,0,100); scheduleDraw();
+  }
+};
+function drawArtwork(s) {
+  if (!image?.naturalWidth) return;
+  ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(s.rotation*Math.PI/180);
+  if (s.mirror) ctx.scale(-1,1);
+  const height=s.width * source.height/source.width;
+  ctx.drawImage(image,-s.width/2,-height/2,s.width,height);
+  ctx.restore();
+}
+function drawComparison({w,h,ox,oy,scale},s) {
+  // Clip in the same model coordinates as the stitch plan. Source rotation,
+  // mirroring, zoom, hoop offsets and panning all stay aligned.
+  const x=22+(w-22)*split/100;
+  const handle=$('splitHandle');
+  handle.style.left=clamp(x,39,w-17)+'px';
+  handle.dataset.side=x<120?'left':w-x<100?'right':'';
+  handle.setAttribute('aria-valuenow',split);
+  handle.setAttribute('aria-valuetext',split+'% original, '+(100-split)+'% stitches');
+  for (const original of [true,false]) {
+    const start=original?0:x, width=original?x:w-x;
+    ctx.save(); ctx.beginPath();
+    ctx.rect((start-ox)/scale,-oy/scale,width/scale,h/scale);
+    ctx.clip();
+    if (original) drawArtwork(s);
+    else drawStitches(scale);
+    ctx.restore();
+  }
+}
 function scheduleDraw() {
   if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
 }
@@ -1636,22 +2165,30 @@ function hoop({hw,hh,scale}) {
   rim.addColorStop(0,'#edf4ef'); rim.addColorStop(.4,'#d7e5df'); rim.addColorStop(1,'#c6d6cc');
   box(-x-16*a,-y-16*a,2*x+32*a,2*y+32*a,r+12*a,rim,'#ffffffaa',1);
   box(-x-11*a,-y-11*a,2*x+22*a,2*y+22*a,r+8*a,null,'#a4b9ae',1.1);
-  box(-x-8*a,-y-8*a,2*x+16*a,2*y+16*a,r+5*a,'#fbfaf4','#8ba496',1.3);
+  const surface=proofSurface();
+  const dark=darkColor(rgbFromHex(surface.color));
+  box(-x-8*a,-y-8*a,2*x+16*a,2*y+16*a,r+5*a);
+  ctx.save();
+  ctx.clip();
+  layFabric(ctx,surface,-x-8*a,-y-8*a,2*x+16*a,2*y+16*a,scale);
+  ctx.restore();
+  ctx.lineWidth=1.3;ctx.strokeStyle='#8ba496';ctx.stroke();
   for (const k of [-1,1]) {
     line(0,(y+8*a)*k,0,(y+16*a)*k,'#4e8d7d',2);
     line((x+8*a)*k,0,(x+16*a)*k,0,'#4e8d7d',2);
   }
   if (grid) {
     const step = scale < 1.5 ? 20 : scale < 6 ? 10 : scale < 16 ? 5 : 1;
+    const minor=dark?'#efffff42':'#174d4429', center=dark?'#efffff66':'#195d4636';
     for (let n=0; n<hw/2; n+=step) {
-      for (const k of [-1,1]) line(k*n*scale,-y,k*n*scale,y,n?'#dce4dc':'#c3d6c9',.85);
+      for (const k of n?[-1,1]:[1]) line(k*n*scale,-y,k*n*scale,y,n?minor:center,n?.85:1.2);
     }
     for (let n=0; n<hh/2; n+=step) {
-      for (const k of [-1,1]) line(-x,k*n*scale,x,k*n*scale,n?'#dce4dc':'#c3d6c9',.85);
+      for (const k of n?[-1,1]:[1]) line(-x,k*n*scale,x,k*n*scale,n?minor:center,n?.85:1.2);
     }
   }
   ctx.setLineDash([4,4]);
-  box(-x,-y,2*x,2*y,3,null,'#709888aa');
+  box(-x,-y,2*x,2*y,3,null,dark?'#efffffb8':'#345f5290');
   ctx.setLineDash([]);
 }
 function buildTrace(shapes) {
@@ -1695,17 +2232,50 @@ function compareOriginal(on) {
   active($('originalTrace'),on); scheduleDraw();
 }
 $('originalTrace').onclick=()=>compareOriginal(!originalTrace);
+function renderViewHint() {
+  const mode=view==='artwork'?'Arrange the design. Drag to move or drag a corner to resize.':
+    view==='trace'?'Trace. Select a shape or use the areas list in Zones.':
+    comparing?'Compare original artwork and stitches. Move the divider to compare.':
+    'Stitch preview. '+(desktop?'Scroll to zoom.':'Pinch to zoom. Drag to pan.');
+  const s=drag?.preview||settings;
+  const labelText=mode+' Hoop '+s.hoop+'. '+(s.x||s.y?'Position X '+mm(s.x)+' mm, Y '+mm(s.y)+' mm.':'Centered.')+
+    ' '+fabricTypes[proofSurface().kind]+' '+proofSurface().color+'.';
+  if(canvas.getAttribute('aria-label')!==labelText) canvas.setAttribute('aria-label',labelText);
+  if (!desktop) return;
+  const line=$('viewHint');
+  let label='';
+  if (view==='artwork') label='Drag to move · Drag a corner to resize · Shift-drag to pan.';
+  else if (view==='trace') {
+    if (hoverGroup!==null) {
+      const match=groupMembers(hoverGroup);
+      if (match.length) {
+        const name=groupBy==='source'?sourceName(match[0]):thread(hoverGroup);
+        label=name+' · '+threadCount(match.length,'matching area')+' · Select to edit together';
+      }
+    } else if (hoveredShape) {
+      const t=hoveredShape;
+      const name=t.thread===fromColor(t)?sourceName(t):sourceName(t)+' → '+thread(t.thread);
+      label=name+' · Area '+(t.region+1)+' · '+(t.excluded?'Skipped':t.traceSize);
+    }
+    if (!label) label=quickSkip?'Select a shape to skip or restore it. Skipped shapes have dashed edges.':
+      chosen.size?threadCount(chosen.size,'selected area')+' · '+mod+'click to change the selection.':
+      'Choose a shape on the hoop or a color in Zones to edit all matching areas.';
+  }
+  if (line.textContent!==label) line.textContent=label;
+  line.hidden=!label;
+}
 function drawTrace(scale) {
   // A single clip lets the exact stitch paths remain visible inside the
   // selected trace while other areas stay easy to target.
-  const mask=!originalTrace && chosen.size && plan && !slicing && typeof Path2D.prototype.addPath==='function'?new Path2D():null;
+  const mask=!originalTrace && hoverGroup===null && chosen.size && plan && !slicing && typeof Path2D.prototype.addPath==='function'?new Path2D():null;
   const styled=new Set(settings.zones.map(zoneKey));
   for (const shape of traced) {
     const color=css(shape.thread);
     ctx.save();
     ctx.fillStyle=color;
     if (mask && chosen.has(zoneKey(shape)) && !shape.excluded) mask.addPath(shape.path);
-    ctx.globalAlpha=shape.excluded ? .12 : chosen.size && !chosen.has(zoneKey(shape)) ? .4 : mask ? .1 : 1;
+    const peeking=hoverGroup!==null && !shape.excluded && regionGroup(shape)===hoverGroup;
+    ctx.globalAlpha=shape.excluded ? .12 : hoverGroup!==null ? (peeking?1:.2) : chosen.size && !chosen.has(zoneKey(shape)) ? .4 : mask ? .1 : 1;
     if (!originalTrace) ctx.fill(shape.path,'evenodd');
     if (!originalTrace && !shape.excluded && settings.precise_trace) {
       ctx.globalAlpha=.44;ctx.lineWidth=.8/scale;ctx.strokeStyle='#273d43';
@@ -1718,16 +2288,14 @@ function drawTrace(scale) {
       ctx.strokeStyle='#e7a127';
       ctx.stroke(shape.path);
     }
-    if (shape.excluded || shape===hoveredShape || selected) {
+    if (shape.excluded || shape===hoveredShape || selected || peeking) {
       ctx.globalAlpha=1;
       if (shape.excluded) ctx.setLineDash([3/scale,3/scale]);
-      if (selected) {
-        ctx.lineWidth=4/scale;
-        ctx.strokeStyle='#faf9f2';
-        ctx.stroke(shape.path);
-      }
-      ctx.strokeStyle=selected?'#bf4629':shape===hoveredShape?'#028675':'#d3623a';
-      ctx.lineWidth=(shape===hoveredShape || selected?2:1.15)/scale;
+      ctx.lineWidth=(shape.excluded && !selected?2.5:4)/scale;
+      ctx.strokeStyle='#faf9f2';
+      ctx.stroke(shape.path);
+      ctx.strokeStyle=selected?'#bf4629':shape===hoveredShape || peeking?'#006658':'#bf5129';
+      ctx.lineWidth=(shape===hoveredShape || selected || peeking?2:1.15)/scale;
       ctx.stroke(shape.path);
     }
     ctx.restore();
@@ -1783,6 +2351,7 @@ function drawStitches(scale,selection=false) {
 }
 function draw() {
   if (!settings) return;
+  renderViewHint();
   const m=metrics(), {w,h,scale,ox,oy}=m;
   const dpr=window.devicePixelRatio || 1;
   if (canvas.width!==Math.round(w*dpr) || canvas.height!==Math.round(h*dpr)) {
@@ -1796,23 +2365,18 @@ function draw() {
   const [dw,dh]=size(s);
   ctx.scale(scale,scale);
   if (view==='artwork' || (view==='trace' && originalTrace) || (!plan && !(view==='trace' && traced.length)) || drag?.preview) {
-    if (image?.naturalWidth) {
-      ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(s.rotation*Math.PI/180);
-      if (s.mirror) ctx.scale(-1,1);
-      const h=s.width * source.height/source.width;
-      ctx.drawImage(image,-s.width/2,-h/2,s.width,h);
-      ctx.restore();
-    }
+    drawArtwork(s);
     if(view==='trace' && originalTrace)drawTrace(scale);
   } else {
     ctx.save();
     if (slicing) ctx.globalAlpha=.48;
     if (view==='trace') drawTrace(scale);
+    else if (comparing) drawComparison(m,s);
     else drawStitches(scale);
     ctx.restore();
   }
   if (view!=='trace' && (drag?.preview || hover || view==='artwork')) {
-    const color='#047865';
+    const color=darkColor(rgbFromHex(proofSurface().color))?'#95ffe5':'#047865';
     box(s.x-dw/2,s.y-dh/2,dw,dh,0,null,color,1/scale);
     for (const a of [-1,1]) for (const b of [-1,1]) {
       box(s.x+a*dw/2-4/scale,s.y+b*dh/2-4/scale,8/scale,8/scale,1/scale,'white',color,1.3/scale);
@@ -1828,7 +2392,7 @@ function setView(which) {
   if (which!=='stitches') pause();
   if (view!==which) { panMode=false; active($('pan'),false); }
   view=which;
-  hoveredShape=null; hover=false;
+  hoveredShape=null; hoverGroup=null; hover=false;
   all('[data-view]').forEach(b => active(b,b.dataset.view===view));
   if (view==='artwork' && !$('zonePanel').hidden) showPanel('setup');
   active($('previewZone'),view==='stitches');
@@ -1836,6 +2400,8 @@ function setView(which) {
   $('traceTools').hidden=view!=='trace';
   $('dimensions').hidden=view==='trace';
   $('jumps').disabled=view!=='stitches';
+  if (view!=='stitches') setComparison(false);
+  updatePreviewTools();
   scheduleDraw();
 }
 function resetZoom() { pan={x:0,y:0}; zoom=1; showZoom(); }
@@ -2008,7 +2574,7 @@ $('help').onclick=() => {
   modal('LaGnome guide',
     '<img class="guideGnome" alt="" src="'+e($('mascot').src)+'"><h3>Prepare your image</h3><p>Open an image or drag it here. Choose a hoop and drag the design or a corner to move or scale it. Hold Shift while dragging to pan. Scroll to zoom and press 0 to fit.</p>'+
     '<h3>Trace areas</h3><p>Trace shows the vector regions used for stitching. Adjust Trace smoothing in Setup to soften stepped edges. Select a shape to keep, skip or recolor it. Quick skip toggles sewing with one click. Use Simplify trace for specks and Black outline for a final black edge. Open Zones and choose a color for all its active areas, or click a shape. Select multiple combines colors and shapes. Press 4 to find individual areas. Use arrows to move, Enter to select and Space to skip or restore. Preview stitches shows the result. Changing size, orientation, color count, background or cleanup retraces the artwork and resets area choices.</p>'+
-    '<h3>Try eight fills</h3><p>Choose a profile and a pattern in either order. For example, Bold logo keeps 0.40 mm spacing when you pick Wave. A local pattern keeps following profile density. Lock all settings to freeze a recipe. Choose Fill or Fill + outline to enable patterns. Try Scallop for arches, Honeycomb for open cells, Diamond for crossed lines or Ripple for rings. Open Pattern sampler below to compare all eight in Preview.</p>'+
+    '<h3>Try twelve fills</h3><p>Choose a profile and a pattern in either order. Bold logo keeps 0.40 mm spacing when you pick Wave. Adjust Pattern size for repeating motifs. Local patterns follow the profile density until you override it. Lock all settings to keep a recipe. Choose Patterns to browse all twelve fills or open Pattern sampler below.</p>'+
     '<h3>Choose thread</h3><p>Color changes automatically add stops. Single thread preserves regions and remaps them to one spool. For a solid silhouette, set Max colors to 1. Editing colors or background resets thread assignments.</p>'+
     '<h3>Slice and preview</h3><p>Edits update the plan automatically. Slice rebuilds it. Press Space to simulate, enter a stitch number or use the arrows to step through stitches and P to pin a pause. Switch jump lines with J or the grid with G. The playback speed is for inspection only.</p>'+
     '<h3>Catalogue</h3><p>Import older .loom projects or choose Save current to keep an editable copy here. Auto-add stores a version on this device when you save a project or export JEF.</p>'+
@@ -2054,7 +2620,11 @@ document.addEventListener('keydown',ev => {
     ' ':play, f1:()=>$('guide').click(), p:()=>$('mark').click(), g:()=>$('grid').click(), j:()=>$('jumps').click(),
     '0':resetZoom,'-':()=>changeZoom(.8),'+':()=>changeZoom(1.25),'=':()=>changeZoom(1.25),
     '1':()=>setView('artwork'),'2':()=>setView('stitches'),'3':openAreas,
-    escape:()=>{if(!$('zonePanel').hidden)$('clearPick').click();},
+    c:()=>{if(desktop && view==='stitches')$('compare').click();},
+    escape:()=>{
+      if(comparing) {setComparison(false);$('compare').focus({preventScroll:true});}
+      else if(!$('zonePanel').hidden)$('clearPick').click();
+    },
     r:()=>$('rotate').click(),m:()=>$('mirror').click(), '?':()=>$('help').click(),
     arrowleft:()=>seek(position-(ev.shiftKey?100:1)),arrowright:()=>seek(position+(ev.shiftKey?100:1))
   }[key];
@@ -2062,6 +2632,7 @@ document.addEventListener('keydown',ev => {
 });
 $('setup').inert=$('sequence').inert=true;
 $('slice').disabled=true;
+/* insert-fabric-controller */
 // The native store owns all catalogue files. Cards carry no paths or embedded projects.
 const catalogue = (() => {
   const panel=$('library'), form=$('designAction'), scroller=$('catalogueScroll');
@@ -2078,7 +2649,7 @@ const catalogue = (() => {
     pending=action;
     panel.setAttribute('aria-busy','true');
     for(const node of panel.children)if(node!==$('catalogueStatus'))node.inert=true;
-    notice(({list:'Loading designs…',import:'Adding projects…',open:'Opening design…',add:'Saving a copy…'})[action]||'Updating catalogue…');
+    notice(({list:'Loading designs…',import:'Checking and adding designs…',backup:'Preparing your backup…',open:'Opening design…',add:'Saving a copy…'})[action]||'Updating catalogue…');
     send('catalogue',{action,...fields});
   }
   function unlock(){
@@ -2137,11 +2708,15 @@ const catalogue = (() => {
       '<button data-options="'+key+'" aria-label="Options for '+title+'" title="Design options">'+icon('dots')+'</button></div>'+
       '<span class="designDate" title="'+e(date.toLocaleString())+'">'+e(saved)+'</span></article>';
   }
+  function matches(){
+    const q=search.value.toLocaleLowerCase().trim();
+    return items.filter(d=>(!q||[d.name,d.source,...d.threads.map(thread)].join(' ').toLocaleLowerCase().includes(q)) &&
+      (!hoop.value||d.hoop===hoop.value) && (!favorites.classList.contains('active')||d.favorite));
+  }
   function render(resetScroll=false){
     const y=resetScroll?0:scroller.scrollTop;
-    const q=search.value.toLocaleLowerCase().trim();
-    const filtered=items.filter(d=>(!q||(d.name+' '+d.source).toLocaleLowerCase().includes(q)) &&
-      (!hoop.value||d.hoop===hoop.value) && (!favorites.classList.contains('active')||d.favorite));
+    const filtered=matches();
+    $('backupDesigns').hidden=!items.length;
     if(sort.value==='name')filtered.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
     const pages=Math.ceil(filtered.length/perPage);
     page=clamp(page,0,Math.max(0,pages-1));
@@ -2154,7 +2729,7 @@ const catalogue = (() => {
     if(!cards.length){
       $('libraryEmpty').querySelector('h3').textContent=items.length?'No matching designs':'Keep your designs together';
       $('libraryEmpty').querySelector('p').textContent=items.length?'Try another name or change the filters.':
-        'Choose Import projects to bring in existing .loom files, or Save current to keep an editable copy of the design on your hoop.';
+        'Choose Import to add .loom projects or restore a .loombook backup. Save current keeps the design on your hoop here.';
       $('clearFilters').hidden=!items.length;
     }
     $('libraryPages').hidden=pages<=1;
@@ -2182,6 +2757,34 @@ const catalogue = (() => {
   };
   $('automaticDesigns').onchange=ev=>request('automatic',{enabled:ev.target.checked});
   $('importDesigns').onclick=()=>request('import');
+  $('backupDesigns').onclick=()=>{
+    if(!items.length||pending)return;
+    const scopes=[['Entire catalogue',items]], filtered=matches(), starred=items.filter(d=>d.favorite);
+    if(filtered.length && filtered.length<items.length)scopes.push(['Current results',filtered]);
+    if(starred.length && starred.length<items.length && (filtered.length!==starred.length||!filtered.every(d=>d.favorite)))scopes.push(['Favorites',starred]);
+    $('actionTitle').textContent='Back up designs';
+    $('actionBody').innerHTML=
+      '<p>Save editable designs, names and favorites in one .loombook file. To restore on any device, open Catalogue and choose Import. Existing copies stay as they are.</p>'+
+      '<label>Include<select id="backupScope">'+scopes.map(([title,list],i)=>'<option value="'+i+'">'+title+' · '+fmt(list.length)+'</option>').join('')+'</select></label>'+
+      '<p role="status" id="backupDetails"></p><div class="designButtons"><button class="outline" id="backDesign">Cancel</button><button id="saveBook" class="primary">Choose location</button></div>';
+    const scope=$('backupScope'), save=$('saveBook'), details=$('backupDetails');
+    scope.onchange=()=>{
+      const list=scopes[scope.selectedIndex][1], bytes=list.reduce((sum,d)=>sum+d.bytes+128,12);
+      save.disabled=bytes>512*1024*1024||list.length>5000;
+      details.classList.toggle('invalidName',save.disabled);
+      details.textContent=save.disabled?'Up to 5,000 designs and 512 MB per file. Filter the catalogue to choose fewer designs.':
+        'About '+(bytes<1048576?Math.ceil(bytes/1024)+' KB':fixed(bytes/1048576,1)+' MB')+' · Includes original artwork. Keep the file private.';
+    };
+    scope.onchange();
+    $('backDesign').onclick=()=>form.close();
+    save.onclick=()=>{
+      const keys=scopes[scope.selectedIndex][1].map(d=>d.key);
+      form.close();
+      request('backup',{keys});
+    };
+    form.showModal();
+    scope.focus();
+  };
   function editCard(mode,item){
     const creating=mode==='add',removing=mode==='remove',menu=mode==='options';
     const title=item?.name || $('filename').textContent.replace(/^Sample · /,'').replace(/\.[^.]+$/,'').slice(0,80);

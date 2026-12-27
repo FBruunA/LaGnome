@@ -465,9 +465,10 @@ dependencies = [
 
 [[package]]
 name = "lagnome"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
+ "crc32fast",
  "heifer",
  "image",
  "resvg",
@@ -478,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "lagnome_android"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "jni",
  "lagnome",

@@ -127,6 +127,132 @@ impl Bend {
     }
 }
 
+/// Grain changes direction through the field, Herringbone doubles back
+/// before each diagonal, and Steps turns vertically. A single shear cannot
+/// represent these motifs. Generate each continuous ribbon in its own axes
+/// and clip its actual needle segments at every edge.
+fn ribbons_with_turns(
+    source: &[Vec<Point>],
+    s: &Settings,
+    axes: Axes,
+    scale: f64,
+) -> Result<Vec<Vec<Vec<Point>>>, String> {
+    let projected: Vec<Vec<_>> = source
+        .iter()
+        .map(|line| line.iter().map(|&p| axes.project(p)).collect())
+        .collect();
+    let Some(mut mask) = clip::Mask::new(&projected)? else {
+        return Ok(vec![]);
+    };
+    let grain = s.pattern == "grain";
+    let crossed = s.pattern == "herringbone";
+    let (pitch, reach, tile) = match s.pattern.as_str() {
+        "grain" => ((0.72 * s.length).min(1.7) * scale, 1.75, 1.),
+        "herringbone" => (((0.49 * s.length).min(1.6) * scale).max(0.55), 0.62, 1.8),
+        _ => (((0.52 * s.length).min(1.8) * scale).max(0.46), 0.60, 2.),
+    };
+    let height = mask.high.1 - mask.low.1;
+    let (radius, row_spacing, count) = if grain {
+        let step = s.spacing * 1.08;
+        // Generate beyond the bounding box so the outer curves still meet
+        // all sides of the zone. The field amplitude is bounded by reach.
+        (
+            0.,
+            step,
+            ((height + 2. * pitch * reach) / step).ceil() as usize,
+        )
+    } else {
+        let r = (pitch * reach).min(height * 0.42);
+        if r < 0.12 {
+            return Ok(vec![]);
+        }
+        let step = 2. * r + s.spacing;
+        (
+            r,
+            step,
+            ((height + s.spacing) / step).floor().max(1.) as usize,
+        )
+    };
+    let first = (mask.low.1 + mask.high.1 - (count - 1) as f64 * row_spacing) * 0.5;
+    let center = mask.low.lerp(mask.high, 0.5);
+    let repeat = pitch * tile;
+    let mut groups = Vec::new();
+    let mut cuts = Vec::new();
+    let mut total = 0;
+    for row in 0..count {
+        let y = first + row as f64 * row_spacing;
+        let phase = if grain {
+            center.0
+        } else if row.is_multiple_of(2) {
+            0.
+        } else {
+            repeat * 0.5
+        };
+        let begin = ((mask.low.0 - phase) / repeat).floor() as i32 - 1;
+        let end = ((mask.high.0 - phase) / repeat).ceil() as i32;
+        let mut arcs = vec![];
+        mask.charge(4 * (end - begin) as usize)?;
+        for k in begin..end {
+            let x = k as f64 * repeat + phase;
+            if grain {
+                // Two counter-moving waves and a short secondary bend.
+                // The derivative in v stays below 0.18 in magnitude. With
+                // common x knots even the straight chords cannot cross.
+                let point = |u: f64| {
+                    let t = (u - center.0) / pitch;
+                    let v = (y - center.1) / pitch;
+                    Point(
+                        u,
+                        y + pitch
+                            * (1.08 * (0.40 * t + 0.11 * v).sin()
+                                + 0.48 * (0.61 * t - 0.09 * v + 0.8).sin()
+                                + 0.19 * (1.08 * t + 0.07 * v - 0.45).sin()),
+                    )
+                };
+                mask.chord(point(x), point(x + pitch), &mut cuts, &mut arcs)?;
+                continue;
+            }
+            let mut start = Point(x, y + radius);
+            let turns = if crossed {
+                [
+                    (1.5, -radius),
+                    (0.9, -radius),
+                    (2.4, radius),
+                    (tile, radius),
+                ]
+            } else {
+                [(1., radius), (1., -radius), (tile, -radius), (tile, radius)]
+            };
+            for (dx, dy) in turns {
+                let next = Point(x + pitch * dx, y + dy);
+                mask.chord(start, next, &mut cuts, &mut arcs)?;
+                start = next;
+            }
+        }
+        for mut arc in arcs {
+            if arc.len() > 2 && arc[0].dist(arc[1]) < 0.24 {
+                arc.remove(0);
+            }
+            let n = arc.len();
+            if n > 2 && arc[n - 1].dist(arc[n - 2]) < 0.24 {
+                arc.pop();
+            }
+            if arc.len() == 2 && arc[0].dist(arc[1]) < 0.3 {
+                continue;
+            }
+            total += arc.len();
+            if total > MAX_COMMANDS {
+                return Err(COMPLEX.into());
+            }
+            for p in &mut arc {
+                *p = axes.unproject(p.0, p.1);
+            }
+            groups.push(vec![arc]);
+        }
+    }
+    Ok(groups)
+}
+
 fn ribbons(rows: Vec<Vec<f64>>, inset: f64) -> Vec<Vec<Span>> {
     let mut chains: Vec<Vec<Span>> = vec![];
     let mut prev: Vec<(Span, usize)> = vec![];
@@ -179,21 +305,29 @@ pub(super) fn fill(
     if s.pattern == "ripple" && !underlay {
         return ripple::fill(loops, s);
     }
-    pass(loops, s, underlay, false)
+    pass(loops, s, underlay, 0)
 }
 
 pub(super) fn hatch(loops: &[Vec<Point>], s: &Settings) -> Result<Vec<Vec<Vec<Point>>>, String> {
-    pass(loops, s, false, true)
+    pass(loops, s, false, 1)
+}
+
+pub(super) fn lattice(loops: &[Vec<Point>], s: &Settings) -> Result<Vec<Vec<Vec<Point>>>, String> {
+    pass(loops, s, false, 2)
 }
 
 fn pass(
     source: &[Vec<Point>],
     s: &Settings,
     underlay: bool,
-    second: bool,
+    pass_index: usize,
 ) -> Result<Vec<Vec<Vec<Point>>>, String> {
+    let second = pass_index == 1;
+    let lattice = !underlay && s.pattern == "lattice";
     let cross = matches!(s.pattern.as_str(), "crosshatch" | "diamond");
-    let offset = if !underlay && s.pattern == "diamond" {
+    let offset = if lattice {
+        [0., 60., -60.][pass_index]
+    } else if !underlay && s.pattern == "diamond" {
         if second { 30. } else { -30. }
     } else if underlay && s.pattern == "crosshatch" {
         45.
@@ -207,24 +341,28 @@ fn pass(
     // the half-open crossing test, even when a row hits a corner.
     let snap = |value: f64| if value.abs() < 1e-12 { 0. } else { value };
     let axes = Axes(snap(angle.cos()), snap(angle.sin()));
+    let scale = f64::from(s.scale) / 100.;
+    if !underlay && matches!(s.pattern.as_str(), "grain" | "herringbone" | "steps") {
+        return ribbons_with_turns(source, s, axes, scale);
+    }
     let bend = if underlay {
         None
     } else {
         match s.pattern.as_str() {
             "wave" => Some(Bend {
-                pitch: (0.83 * s.length).min(1.75),
+                pitch: (0.83 * s.length).min(1.75) * scale,
                 motif: Motif::Wave,
             }),
             "zigzag" => Some(Bend {
-                pitch: 0.73 * s.length,
+                pitch: 0.73 * s.length * scale,
                 motif: Motif::Zigzag,
             }),
             "scallop" => Some(Bend {
-                pitch: (0.65 * s.length).min(1.52),
+                pitch: (0.65 * s.length).min(1.52) * scale,
                 motif: Motif::Scallop,
             }),
             "honeycomb" => Some(Bend {
-                pitch: (0.5 * s.length).min(1.38).min(0.5 + 1.35 * s.spacing),
+                pitch: ((0.5 * s.length).min(1.38).min(0.5 + 1.35 * s.spacing) * scale).max(0.42),
                 motif: Motif::Honeycomb(1.),
             }),
             _ => None,
@@ -246,6 +384,8 @@ fn pass(
     };
     let spacing = if underlay {
         (s.spacing * 3.).max(1.2)
+    } else if lattice {
+        (s.spacing * 4.2).max(1.6)
     } else if cross {
         (s.spacing * 2.7).max(1.)
     } else if s.pattern == "zigzag" {
@@ -272,8 +412,16 @@ fn pass(
     if v_max - v_min < 0.16 {
         return Ok(vec![]);
     }
-    let count = ((v_max - v_min) / spacing).round().max(1.) as usize;
-    let first = (v_min + v_max - (count - 1) as f64 * spacing) * 0.5;
+    let (count, first) = if lattice && v_max - v_min >= 1.5 * spacing {
+        // The three projected coordinates obey v0 = v1 + v2. Half-pitch
+        // offsets produce open stars instead of three lines meeting at one
+        // needle point. Align adjacent areas on the same lattice.
+        let first = ((v_min / spacing - 0.5 + 1e-10).ceil() + 0.5) * spacing;
+        (((v_max - first) / spacing - 1e-10).ceil() as usize, first)
+    } else {
+        let count = ((v_max - v_min) / spacing).round().max(1.) as usize;
+        (count, (v_min + v_max - (count - 1) as f64 * spacing) * 0.5)
+    };
     let mut rows = vec![vec![]; count];
     let mut total = 0usize;
     // Snap near-coincident projected vertices to the same half-open row.

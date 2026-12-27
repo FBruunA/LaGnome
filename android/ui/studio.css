@@ -16,7 +16,7 @@ input:not([type=checkbox],[type=range]){user-select:text;-webkit-user-select:tex
 .wordmark{min-width:0}
 .brand .document{margin:3px 0 0;letter-spacing:0;justify-content:start;min-width:0}
 #filename{color:#516560;font-size:12px;line-height:1.3;font-weight:450}
-#filename.dirty:before{content:'● ';color:#b44823}
+#filename.dirty:before{content:'';background:#b44823;margin-right:5px}
 #undo,#redo{width:41px;border-radius:50%;color:var(--ink)}
 #undo .icon,#redo .icon{width:20px;height:20px}
 #export{margin-left:7px;min-height:42px;padding:0 15px;border-radius:13px;font-size:14px;gap:6px;box-shadow:0 2px 3px #03362912}
@@ -76,19 +76,20 @@ body.playback .playheadDetails{font-size:13px;min-height:30px}
 #dock{flex:none;padding:6px 6px 7px;background:white;border-top:1px solid #d9e3de;gap:3px;z-index:2}
 #dock button{flex:1;flex-direction:column;min-width:0;gap:5px;font-size:12px;font-weight:550;color:#445b58;min-height:57px;padding:5px 0;border-radius:14px}
 #dock .icon{width:23px;height:23px;stroke-width:1.8}
-#dock .active,#dock #gallery{background:#e3f3ec;color:#006658;font-weight:650}
-#dock .active{background:#00695d;color:white}
-body[data-sheet]:not([data-sheet=""]) #dock #gallery{background:white;color:#445b58}
+#dock .active{background:#00695d;color:white;font-weight:650}
 body:not([data-sheet]) main>aside,body[data-sheet=""] main>aside{display:none}
 body[data-sheet]:not([data-sheet=""]) :is(.player,#phoneInfo,#measureBar){display:none}
-main>aside{width:100%;height:55%;min-height:0;flex:none;border:none;position:relative;box-shadow:0 -3px 9px #0b37200b;overflow:hidden;border-radius:21px 21px 0 0}
+main>aside{width:100%;height:55%;min-height:0;flex:none;border:none;position:relative;box-shadow:0 -3px 9px #0b37200b;overflow:hidden;overflow:clip;border-radius:21px 21px 0 0}
 #sheetTitle{position:relative;flex:none;height:55px;gap:5px;touch-action:none;padding:9px 13px 2px;border-bottom:1px solid var(--line);justify-content:space-between}
 #sheetTitle:before{content:"";position:absolute;top:7px;left:calc(50% - 19px);width:38px;height:4px;border-radius:3px;background:#d0dcd7}
 #sheetName{font-size:16px;letter-spacing:-.3px;line-height:1.2}
 #doneSheet,#closeSheet{width:53px;color:var(--teal);font-weight:650}
 #closeSheet{justify-content:start;padding-left:4px}
-body.expanded main>aside{height:90%}
+body.expanded main>aside{height:100%}
 body.expanded #modeBar{display:none}
+@media (max-width:619px),(orientation:portrait){
+  body.expanded .workspace{display:none}
+}
 #traceTools{position:static;box-shadow:none;flex:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:3px 14px;gap:5px}
 #traceTools button{min-height:37px;font-size:13px;flex:1;padding-inline:5px}
 #traceTools .divider,#traceTools #svg{display:none}
@@ -129,7 +130,7 @@ body.expanded #modeBar{display:none}
 #zoneSearch,#search{font-size:16px;min-height:45px}
 #areaRows{max-height:200px}
 #areaRows button:not(.text){font-size:13px;min-height:46px}
-#zoneInputs{display:flex;flex-direction:column}
+#zoneInputs{display:block}
 #patternTiles{gap:6px;margin:4px 0 10px}
 #patternTiles button{font-size:12px;min-height:62px;border-radius:10px;gap:4px}
 #patternTiles button svg{height:21px;width:49px}
@@ -276,3 +277,241 @@ body #manual{position:fixed;inset:0;margin:0;width:100%;max-width:100%;height:10
 #library{position:fixed;inset:0;isolation:isolate}
 #catalogueScroll{background:#f8faf8}
 .designPreview{background:#f0ede2}
+
+/* The top bar stays tied to the current document on every screen. */
+.toolbar .brand{cursor:pointer;min-height:44px;border-radius:10px}
+.toolbar .brand:focus-visible,#splitHandle:focus-visible i{outline:2px solid var(--teal);outline-offset:1px}
+#canvasPhone{min-width:42px;gap:3px;flex-direction:column;font-size:10px;font-weight:600;line-height:1;color:#395653}
+#canvasPhone i{width:24px;height:20px;box-shadow:0 0 0 1px #244a4840,inset 0 0 0 1.5px #fff9;border-radius:5px;background:repeating-linear-gradient(45deg,#3454490d 0 1px,transparent 1px 3px),var(--fabric-color,#fbfaf4)}
+#modeBar{padding-inline:10px;gap:2px}
+#viewmode{min-width:0}
+#viewmode button{min-height:39px}
+#modeBar #options{width:40px}
+#measureBar{gap:4px;padding-inline:12px}
+#measure{min-width:0;gap:5px;padding:0 2px}
+#measure span{min-width:0;line-height:1.2}
+#measureBar #compare,#trySample{gap:5px;font-size:12px;min-height:40px;padding:0 10px;border:1px solid #d5dfd9;background:#ffffffbb;color:#24564e;font-weight:600;border-radius:12px}
+#measureBar #compare.active,#trySample{background:#deefe6;color:#056256;border-color:#badacf}
+#measureBar #compare.active{background:var(--teal);color:white}
+#measureBar #compare .icon,#trySample .icon{width:17px}
+#measureBar .zoom{gap:0;flex-shrink:0}
+#measureBar .zoom button{min-width:36px}
+#measureBar .zoom #zoomText{min-width:44px}
+#phoneInfo{gap:5px;padding:3px 12px}
+#phoneInfo #spec{min-height:46px;justify-content:start;padding:0 4px;gap:5px;text-align:left;max-width:45%;flex:1}
+#spec span{display:block;min-width:0;line-height:1.35}
+#spec small{display:block;color:var(--secondary);font-size:12px;overflow:hidden;text-overflow:ellipsis;font-weight:450}
+#phoneInfo #tryFabricPhone{padding:0 11px;background:#f4efe4;color:#53452e;gap:5px;font-weight:600;min-height:42px;flex:none}
+#tryFabricPhone .icon{width:19px;height:19px}
+#phoneInfo #usb{min-height:42px;min-width:62px;flex:none}
+#phoneInfo #usb.connected{padding-inline:7px}
+#phoneTrack button{min-width:41px}
+#status[aria-label="Check design"],#status[aria-label="Review notes"]{border:1px solid #efcaac}
+#dock{gap:2px;padding-inline:5px}
+#dock #catalogue{font-size:12px;padding:0;border:none;box-shadow:none;background:transparent}
+#dock button{gap:4px;font-weight:550;min-height:56px;border-radius:12px}
+#dock button .icon{width:22px;height:22px}
+#splitHandle{position:absolute;top:24px;bottom:2px;width:44px;transform:translateX(-50%);cursor:ew-resize;touch-action:none;z-index:1}
+#splitHandle:before{content:'';position:absolute;inset:0 21px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #17393587}
+#splitHandle i{position:absolute;top:50%;left:2px;transform:translateY(-50%);display:grid;place-items:center;width:40px;height:40px;background:var(--teal);border:2px solid white;border-radius:50%;box-shadow:0 2px 6px #193a3544;color:white}
+#splitHandle span{position:absolute;top:4px;padding:4px 8px;color:white;background:#19333be6;font-size:12px;font-weight:600;border-radius:6px;pointer-events:none}
+#splitHandle span:first-child{right:33px}
+#splitHandle span:last-child{left:33px}
+#splitHandle[data-side=left] span:first-child,#splitHandle[data-side=right] span:last-child{display:none}
+
+/* Jump directly to a setup section without hunting through a long inspector. */
+#sheetTitle{height:50px;padding:7px 12px 1px}
+#sheetTitle:before{top:5px}
+#expandSheet{gap:4px;min-width:105px;touch-action:none}
+#expandSheet .icon{height:16px;width:16px;transform:rotate(180deg);color:var(--secondary)}
+#expandSheet[aria-expanded=true] .icon{transform:none}
+#setupJump{display:none;flex:none;gap:3px;padding:4px 10px 5px;border-bottom:1px solid var(--line);background:#fff}
+body[data-sheet=setup] #setupJump{display:flex}
+#setupJump button{min-width:0;flex:1;min-height:39px;font-size:13px;font-weight:550;color:var(--secondary);border-radius:10px;padding:0 6px}
+#setupJump button:last-child{flex:1.35}
+#setupJump button.active{background:var(--wash);color:var(--teal);font-weight:650}
+#profileGuide{width:42px}
+#profiles .traceLinks{display:flex;gap:8px;align-items:center;margin-top:8px}
+#profiles .traceLinks button{margin:0;min-height:45px;padding-inline:9px}
+#profiles .traceLinks #reviewTrace{flex:1}
+#profiles .traceLinks #quickSimplify{flex:none}
+.panel .stepper button,.panel input[type=number]{min-height:40px}
+.panel .selectionBar label{min-height:43px}
+#patternTiles button{font-size:12px;padding-inline:2px;letter-spacing:-.3px;white-space:normal;line-height:1.08;overflow-wrap:anywhere}
+#areaRows .text,#zoneList summary,#chooseZone,#previewZone,#showSheet{min-height:44px}
+.phoneDocument{display:flex;gap:11px;align-items:center;padding:13px;background:#eff6f2;border-radius:14px;color:#23483f}
+.phoneDocument .icon{width:24px;height:24px;color:var(--teal);flex:none}
+.phoneDocument div{min-width:0;overflow-wrap:anywhere}
+.phoneDocument b{font-size:15px;display:block}
+#draftStatus{display:block;color:#465f58;font-size:13px;margin-top:3px}
+#reviewActions{display:flex;gap:8px;margin-top:10px}
+#reviewActions button{flex:1;min-height:44px;color:var(--teal);font-size:13px;font-weight:600;background:white;border:1px solid #d5e0dc;gap:6px;padding:0;margin:0}
+#reviewActions .icon{width:18px}
+#reviewActions #reviewSheet.caution{background:#fff2e4;color:#973810;border-color:#efcaac}
+#modalBody,#exportBody{-webkit-user-select:text;user-select:text;touch-action:pan-y}
+#fileNameRow input{text-transform:uppercase}
+#relink,#usbError,.sent h3,.sent p{overflow-wrap:anywhere}
+#fileNameRow{padding:14px 0}
+#modalBody .phoneItem{min-height:54px}
+#modalBody .phoneItem+#rescue,#rescue{color:#943c14}
+#rescue>.icon:first-child{color:#aa461a}
+@media (max-width:382px) {
+  #phoneInfo{padding-inline:7px;gap:4px}
+  #phoneInfo #spec{gap:4px}
+  #phoneInfo #tryFabricPhone,#phoneInfo #usb{padding-inline:7px;font-size:12px}
+  #measureBar{padding-inline:8px}
+  #measure .icon{display:none}
+  #measureBar #compare,#trySample{padding-inline:7px}
+  #dock button,#dock #catalogue{font-size:11.5px}
+  #setupJump button{font-size:12px;padding-inline:3px}
+  #measureBar .zoom #zoomText{min-width:39px}
+  #profiles .traceLinks button{padding-inline:8px;gap:5px;font-size:12px}
+  #patternTiles button{font-size:11px}
+}
+@media (max-width:349px) {
+  #measureBar .zoom button{min-width:34px}
+  #measureBar #compare .icon,#trySample .icon,#reviewActions .icon{display:none}
+  #measureBar #compare,#trySample{padding-inline:7px}
+  #measure{font-size:12px}
+  #phoneInfo #spec{padding:0 2px}
+  #spec small{font-size:11px}
+  #phoneInfo #usb{min-width:50px}
+  #phoneInfo #usb.connected .icon{display:none}
+  #phoneTrack #previous{display:flex}
+  #phoneTrack{padding-inline:7px}
+  #phoneTrack button{min-width:38px}
+  #setupJump{padding-inline:5px;gap:1px}
+  #setupJump button{font-size:12px;letter-spacing:-.2px}
+  #patternTiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #patternTiles button{font-size:11.5px}
+  #sheetTitle{height:48px}
+}
+
+/* Landscape keeps a full-height hoop. Tools move to a thumb rail and the
+   orientation change leaves the open panel, zoom and current edits intact. */
+@media (min-width:620px) and (orientation:landscape) and (min-height:311px){
+  body{display:grid;grid-template-columns:74px minmax(0,1fr);grid-template-rows:54px minmax(0,1fr)}
+  .toolbar{grid-row:1;grid-column:1/-1;height:54px;padding-inline:11px}
+  .toolbar .brand{max-width:163px;margin-right:auto}
+  #modeBar,body.expanded #modeBar,body.playback #modeBar{position:fixed;inset:0 212px auto 174px;display:flex;padding:5px 0;height:54px;gap:2px;z-index:3;border:0}
+  #dock,body.expanded #dock{grid-column:1;grid-row:2;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;justify-content:space-evenly;padding:5px;background:white;border-right:1px solid var(--border);border-top:none}
+  #dock button,#dock #catalogue{width:100%;flex-direction:column;min-height:48px;max-height:76px;font-size:12px;padding:3px 0;gap:3px;flex-shrink:0}
+  #dock button .icon{width:21px;height:21px}
+  main{grid-column:2;grid-row:2;min-width:0}
+  main>aside{width:clamp(314px,43vw,420px);height:100%;border-radius:0}
+  body.expanded main>aside{width:min(65vw,650px);height:100%;border-radius:0}
+  #sheetTitle{height:45px;padding-block:0}
+  #sheetTitle:before{display:none}
+  #expandSheet .icon{display:flex;transform:rotate(90deg)}
+  #expandSheet[aria-expanded=true] .icon{transform:rotate(-90deg)}
+  #setupJump{padding:2px 6px}
+  #setupJump button{min-height:36px;font-size:12px;padding-inline:3px}
+  #traceTools{padding:2px 6px}
+  #traceTools button{gap:4px}
+  #patternTiles button{font-size:11px}
+  .panel section,#setup section,#zonePanel section,#sequence section{padding-inline:13px}
+  #profiles .traceLinks button{padding-inline:7px;gap:4px;font-size:12px}
+  #layers .layer>.handle{display:none}
+  #phoneTrack{padding:3px 8px}
+  body:not(.playback) .workspace>.player{display:flex;align-items:center}
+  body:not(.playback) #phoneTrack{flex:1;min-width:0}
+  body[data-sheet]:not([data-sheet=""]) .workspace>.player{display:none}
+  .player .stats{display:flex;gap:10px;padding:0 12px 0 0;height:44px}
+  .stats span .icon{display:none}
+  body.playback .stats{display:none}
+  .workspace{min-height:0}
+}
+@media(min-width:620px) and (max-width:730px) and (orientation:landscape) and (min-height:311px){
+  .toolbar .brand{max-width:127px;font-size:17px}
+  .toolbar #mascot{width:31px;height:39px}
+  .toolbar{padding-inline:6px}
+  #export{padding-inline:9px;margin-left:4px}
+  #export .icon{display:none}
+  #modeBar,body.expanded #modeBar,body.playback #modeBar{left:135px;right:157px}
+  #viewmode button{padding-inline:2px;font-size:12px}
+  #modeBar>#options,#canvasPhone{min-width:34px;width:34px}
+  .player .stats{display:none}
+}
+@media (min-width:730px) and (orientation:landscape) and (min-height:311px){
+  body[data-sheet=""]:not(.playback) .workspace{display:grid;grid-template-columns:minmax(0,1fr) 145px;grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto}
+  #viewport{grid-area:1/1/3/2}
+  .player{grid-area:3/1/4/3}
+  #phoneInfo,#measureBar{display:flex;flex-direction:column;gap:3px;align-items:stretch;justify-content:center;padding:4px 8px;background:#fcfbf7;border:none}
+  #phoneInfo{grid-area:1/2/2/3}
+  #measureBar{grid-area:2/2/3/3;border-top:1px solid var(--border)}
+  #phoneInfo #spec{max-width:none;flex:none;min-height:41px;padding:0 2px}
+  #phoneInfo #spec span{flex:1}
+  #phoneInfo #tryFabricPhone,#phoneInfo #usb{min-height:39px}
+  #measureBar #measure{font-size:12px;min-height:38px}
+  #measure .icon{display:none}
+  #measureBar .zoom{justify-content:space-between}
+  body.playback #measureBar,body.playback #phoneInfo{display:none}
+}
+@media (min-width:730px) and (orientation:landscape) and (min-height:311px) and (max-height:374px){
+  #phoneInfo{display:grid;grid-template-columns:1fr 40px;align-content:center}
+  #phoneInfo #spec{gap:4px}
+  #phoneInfo #spec .icon:last-child,#phoneInfo #usb span,#measureBar #measure{display:none}
+  #phoneInfo #usb{grid-area:1/2;min-width:0;padding:0}
+  #phoneInfo #tryFabricPhone{grid-area:2/1/3/3}
+}
+@media (min-width:620px) and (orientation:landscape) and (min-height:311px) and (max-height:365px){
+  #dock button,#dock #catalogue{min-height:40px;gap:1px;font-size:11.5px}
+  #dock button .icon{width:18px;height:18px}
+}
+@media (max-height:710px) {
+  #modalBody .surfaceActions{position:sticky;bottom:-24px;background:white;padding-block:9px;z-index:1}
+  #modalBody .surfaceActions button{min-height:42px}
+}
+@media (min-width:780px) and (orientation:landscape) and (min-height:480px) {
+  #viewmode .icon{display:inline-flex}
+  #phoneInfo,#measureBar{padding-inline:10px;gap:12px}
+  body[data-sheet=""]:not(.playback) .workspace{grid-template-columns:minmax(0,1fr) 165px}
+}
+@media (max-height:310px){
+  body.expanded #dock,body.expanded .toolbar,body.expanded .workspace{display:none}
+  body.expanded main>aside{height:100%;width:100%}
+  #setupJump,body[data-sheet=setup] #setupJump{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* Selected areas stay identifiable through every fill and setting. */
+#zonePanel{scroll-padding-top:60px}
+#zonePanel #zoneSelection{position:relative;padding-top:0}
+#selectionStrip{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;margin:0 -6px;padding:5px 6px;background:#fbfdfc;border-bottom:1px solid #dfe8e3}
+#selectionStrip button{gap:4px;min-height:44px;font-size:13px;font-weight:600;color:var(--teal)}
+#zoneSelection #selectionStrip #pickAgain{margin:0;padding:0 6px 0 0}
+#selectionStrip #pickAgain .icon{width:16px;transform:rotate(180deg)}
+#selectionStrip #fillJump{min-width:60px;border-radius:10px;padding-inline:5px}
+#selectionStrip #fillJump .icon{width:17px}
+#selectionStrip #areaColor{margin:0;min-width:0;width:auto;flex:1;display:grid;grid-template-columns:23px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:0 9px;padding:4px 10px;background:#eef5f1;border:1px solid #d8e6e0;line-height:1.26}
+#selectionStrip #areaColor>*:first-child{grid-column:1;grid-row:1/3;justify-self:center}
+#selectionStrip #areaColor strong{grid-column:2;grid-row:1;white-space:normal;overflow-wrap:anywhere;font-size:14px}
+#selectionStrip #areaColor:after{grid-column:2;grid-row:2;content:attr(data-selection);font-size:12px;font-weight:500;color:#445e58}
+#selectionStrip #areaColor span{grid-row:1/3;grid-column:3;color:var(--teal);font-size:12px}
+#selectionStrip #areaColor>.icon:last-child{display:none}
+#selectionStrip #areaColor:disabled{opacity:1}
+#selectionStrip #areaColor:disabled span,#selectionStrip #areaColor.longThread span{display:none}
+#selectionStrip #areaColor.longThread:enabled>.icon:last-child{display:block;grid-column:3;grid-row:1/3}
+#zonePanel #zoneInputs .follow{float:right;margin:4px 0 0 4px;min-width:36px;border-radius:10px;background:var(--wash)}
+#zonePanel #zoneInputs .follow .icon{width:17px}
+#zonePanel .selectionActions{margin:1px 0 0;justify-content:space-between;border-top:1px solid #e1e9e5}
+#zonePanel .selectionActions .text{padding:0 2px}
+#zonePanel #zoneSelection .heading.spokenOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#zonePanel #zoneTitle{font-size:14px}
+#zonePanel #zoneTitle:before{content:'Original  ';font-size:12px;font-weight:450;color:var(--secondary)}
+#zonePanel #zoneMeasures{margin:7px 0;color:#425f56}
+#patternTiles button{position:relative}
+#patternTiles button.active:after{content:'';position:absolute;top:4px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--teal)}
+@media(max-width:382px),(min-width:620px) and (max-width:885px) and (orientation:landscape) {
+  #selectionStrip #areaColor span{display:none}
+  #selectionStrip #areaColor:enabled>.icon:last-child{display:block;grid-column:3;grid-row:1/3}
+  #selectionStrip #areaColor{gap:0 7px;padding-inline:7px}
+  #selectionStrip #areaColor strong{font-size:13px}
+  #selectionStrip #fillJump{min-width:52px;font-size:12px}
+}
+@media (max-width:349px) {
+  #selectionStrip{gap:4px}
+  #selectionStrip #fillJump,#selectionStrip #pickAgain{font-size:12px}
+  #selectionStrip #fillJump .icon{display:none}
+  #zonePanel .selectionActions .text{font-size:12px}
+}

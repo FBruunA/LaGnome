@@ -14,21 +14,41 @@ const compose = (id,name,label='')=>$(id).innerHTML=icon(name)+(label?'<span>'+l
 const body=document.body, workspace=q('.workspace'), inspector=q('main > aside'), dock=$('dock');
 const panelBtns=all('.tabs button'), setupButton=panelBtns[0], zoneButton=panelBtns[1], threadButton=panelBtns[2];
 let sheet='', loadingPhone=false, devices=[], hasUsb=false, focusDrive='', initialDrive=null;
+let phoneDocument=0, draftRevision=0, draftStatus='', recoveredWork=false, rescueAvailable=false;
+let pendingTransfer=null, sampleTried=false;
 const mascot=$('mascot');
 q('.brand').innerHTML='<div class="wordmark">LaGnome</div>';
 q('.brand').prepend(mascot);
 q('.wordmark').append(q('.document'));
+q('.brand').setAttribute('role','button');
+q('.brand').tabIndex=0;
+q('.brand').setAttribute('aria-haspopup','dialog');
+q('.brand').onkeydown=ev=>{
+  if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();fileMenu();}
+};
 $('modeBar').prepend($('viewmode'));
-$('modeBar').insertBefore($('home'),$('options'));
+$('home').hidden=true;
+$('canvasPhone').onclick=()=>chooseCanvas();
+$('zoomText').setAttribute('aria-label','Fit hoop');
 workspace.prepend($('modeBar'));
-$('measureBar').append(q('.zoom'));
+for (const id of ['compare','splitHandle','quickSimplify']) $(id).classList.remove('desktopOnly');
+$('measureBar').append($('compare'),q('.zoom'));
 $('viewport').after($('measureBar'));
 $('measureBar').after($('phoneInfo'));
 $('phoneTrack').prepend($('previous'),$('play'),$('next'),$('scrubber'));
 q('.player').prepend($('phoneTrack'));
 q('.player').append($('status').closest('.stats'));
-inspector.prepend($('sheetTitle'));
-$('files').before(...panelBtns);
+inspector.prepend($('sheetTitle'),$('setupJump'));
+$('files').before(...panelBtns,$('catalogue'));
+compose('catalogue','catalogue','Saved');
+$('catalogue').setAttribute('aria-label','Saved designs · Catalogue');
+$('catalogue').setAttribute('aria-haspopup','dialog');
+compose('tryFabricPhone','cloth','Try on fabric');
+compose('fpPick','gallery','Gallery');
+compose('reviewFabric','cloth','Try on fabric');
+compose('reviewSheet','sheet','Run sheet');
+compose('trySample','browse','Try a fill');
+$('expandSheet').insertAdjacentHTML('beforeend',icon('down'));
 for(const [id,name,label] of [['gallery','gallery','Gallery'],['files','folder','Files'],['options','tools'],['closeSheet','down'],['dismissExport','close'],['playerTools','down'],['phoneSave','phone','Save JEF to Files'],['export','send','Export']]) compose(id,name,label);
 $('export').setAttribute('aria-label','Export JEF to USB or Files');
 for(const [id,label] of Object.entries({undo:'Undo',redo:'Redo',home:'Fit hoop',previous:'Previous color',next:'Next color',play:'Play or pause',zoomIn:'Zoom in',zoomOut:'Zoom out',close:'Close',rotate:'Rotate',center:'Center design',mirror:'Mirror'})) $(id).setAttribute('aria-label',label);
@@ -38,51 +58,203 @@ $('sheetTitle').after($('traceTools'));
 $('zoneList').querySelector('.listHint').textContent='Tap an area to select it or use Skip to leave it out.';
 $('zoneInputs').prepend($('patternTiles'));
 $('zoneSelection').querySelector('.heading').after($('zoneMeasures'));
-$('zoneReset').textContent='Reset';
+$('zoneReset').textContent='Reset style';
+$('clearPick').textContent='Deselect';
+$('outlineHelp').after(q('#zoneSelection .selectionActions'));
+$('clearPick').before($('zoneReset'));
 $('zoneList').before($('chooseZone').parentElement);
 $('zoneList').after($('includeAll'));
+// Keep the same controls and event handlers in reach throughout the fill list.
+// The strip sticks inside the selection so swatches above it stay unobstructed.
+$('zoneSelection').prepend($('selectionStrip'));
+$('selectionStrip').prepend($('pickAgain'),$('areaColor'));
+compose('pickAgain','right','Colors');
+$('pickAgain').setAttribute('aria-label','Back to colors and areas');
+$('areaColor').setAttribute('aria-haspopup','dialog');
+// The first color change adds grouping controls above the list. Return to the
+// same editing surface once the new stitch plan and thread label are ready.
+let colorReturn=null;
+$('areaColor').addEventListener('click',()=>{
+  if(!$('dialog').open)return;
+  colorReturn=$('fillJump').getAttribute('aria-controls')==='zoneSelection'&&!$('fillJump').hidden
+    ?jumpToFills:scrollSelection;
+  $('dialog').addEventListener('close',updateSelected,{once:true});
+});
+$('zonePanel').addEventListener('scroll',syncFillJump,{passive:true});
+function syncFillJump(){
+  if(sheet!=='zonePanel'||$('zoneSelection').hidden)return;
+  const button=$('fillJump');
+  button.hidden=$('zoneInputs').hidden||$('patternTiles').hidden;
+  if(button.hidden)return;
+  const tiles=$('patternTiles').getBoundingClientRect(),top=$('selectionStrip').getBoundingClientRect().bottom;
+  const inFills=tiles.top<=top+16 && tiles.bottom>top;
+  const target=inFills?'zoneSelection':'patternTiles';
+  if(button.getAttribute('aria-controls')===target&&button.querySelector('svg'))return;
+  button.setAttribute('aria-controls',target);
+  button.setAttribute('aria-label',inFills?'Area settings':'Choose a fill pattern');
+  compose('fillJump',inFills?'trace':'browse',inFills?'Areas':'Fills');
+}
+function jumpToFills(){
+  if(sheet!=='zonePanel'||$('zoneInputs').hidden||$('patternTiles').hidden)return;
+  const panel=$('zonePanel');
+  panel.scrollTop+=$('patternTiles').getBoundingClientRect().top-panel.getBoundingClientRect().top
+    -$('selectionStrip').offsetHeight-6;
+  syncFillJump();
+}
+$('fillJump').onclick=()=>{
+  if($('fillJump').getAttribute('aria-controls')==='zoneSelection'){scrollSelection();syncFillJump();}
+  else jumpToFills();
+};
+function updateSelected(){
+  if(sheet!=='zonePanel'||$('zoneSelection').hidden)return;
+  const shapes=selectedShapes(), count=shapes.length;
+  if(!count)return;
+  const kept=shapes.reduce((n,t)=>n+!t.excluded,0);
+  const detail=kept===count?(count===1?'Area #'+(shapes[0].region+1):fmt(count)+' areas'):
+    kept?fmt(kept)+' of '+fmt(count)+' kept':fmt(count)+' skipped';
+  const button=$('areaColor'), name=button.querySelector('strong')?.textContent||'Thread';
+  // The assigned spool and count are already visible in the strip. Keep the
+  // live region for screen readers, showing the original color after a remap.
+  const original=shapes.every(t=>t.source===shapes[0].source)&&sourceName(shapes[0])!==name;
+  $('zoneTitle').parentElement.classList.toggle('spokenOnly',!original);
+  button.classList.toggle('longThread',name.length>10);
+  button.dataset.selection=detail;
+  button.setAttribute('aria-label',detail+' · '+name+(button.disabled?' · Single thread':' · Change color'));
+  if(colorReturn&&!slicing&&!$('dialog').open){
+    colorReturn();
+    colorReturn=null;
+  }
+  syncFillJump();
+}
+new MutationObserver(updateSelected).observe($('areaColor'),{childList:true});
+function phoneDirty(value,committed){
+  if(committed){
+    draftRevision++;
+    draftStatus=value?'Saving a private draft…':'';
+    refreshDraft();
+  }
+  send('dirty',{value,document:phoneDocument,revision:draftRevision,
+    ...(value && committed?{settings}:{})});
+}
+function refreshDraft(){
+  const text=draftStatus || (source?.demo?'Sample design':source?.project?'Saved project':'Original artwork');
+  if($('draftStatus'))$('draftStatus').textContent=text;
+  q('.brand').setAttribute('aria-label',$('filename').textContent+' · '+text+' · Files and help');
+}
+function expandTools(open){
+  body.classList.toggle('expanded',open);
+  $('expandSheet').setAttribute('aria-expanded',String(open));
+  $('expandSheet').setAttribute('aria-label',(open?'Collapse ':'Expand ')+$('sheetName').textContent);
+}
 function phonePanel(name) {
   if(loadingPhone)return;
+  colorReturn=null;
   sheet=name;body.dataset.sheet=name;
   $('sheetName').textContent=({zonePanel:'Zones',setup:'Setup',sequence:'Threads'})[name];
   $('sheetTitle').classList.remove('dragging');
-  body.classList.remove('expanded');
+  expandTools(false);
   $(name).scrollTop=0;
+  if(name==='setup')requestAnimationFrame(markSetup);
   pause();collapsePlayer();scheduleDraw();
 }
 function collapseSheet() {
   if(!sheet)return;
   loadingPhone=true;showPanel('setup');loadingPhone=false;
-  sheet='';body.dataset.sheet='';body.classList.remove('expanded');
+  sheet='';body.dataset.sheet='';expandTools(false);
   panelBtns.forEach(btn=>active(btn,false));
   if(view==='trace')setView('stitches');
   scheduleDraw();
 }
 $('doneSheet').onclick=$('doneZones').onclick=$('closeSheet').onclick=collapseSheet;
+const jumpButtons=all('#setupJump [data-jump]');
+const jumpSection=b=>$(b.dataset.jump).closest('section');
+function markSetup(){
+  if(sheet!=='setup')return;
+  const panel=$('setup'), top=panel.getBoundingClientRect().top;
+  let chosen=jumpButtons[0];
+  for(const button of jumpButtons)if(jumpSection(button).getBoundingClientRect().top<=top+14)chosen=button;
+  if($('advanced').open && panel.scrollTop+panel.clientHeight>=panel.scrollHeight-4)chosen=jumpButtons[jumpButtons.length-1];
+  for(const button of jumpButtons)active(button,button===chosen);
+}
+for(const button of jumpButtons)button.onclick=()=>{
+  if(button.dataset.jump==='advanced')$('advanced').open=true;
+  const panel=$('setup');
+  panel.scrollTop+=jumpSection(button).getBoundingClientRect().top-panel.getBoundingClientRect().top;
+  markSetup();
+};
+$('setup').addEventListener('scroll',markSetup,{passive:true});
 for(const btn of panelBtns) btn.addEventListener('click',ev=>{
   if(sheet===btn.dataset.panel) {ev.stopImmediatePropagation();collapseSheet();}
   else if(btn.dataset.panel!=='zonePanel' && view==='trace')setView('stitches');
 },true);
 $('patternTiles').addEventListener('click',ev=>{ if(ev.target.closest('[data-motif-choice]')) setView('stitches'); });
 $('zonePattern').addEventListener('change',()=>setView('stitches'));
+let sheetSwiped=false;
 $('sheetTitle').addEventListener('pointerdown',ev=>{
-  if(ev.target.closest('button'))return;
+  if(ev.target.closest('#closeSheet,#doneSheet'))return;
+  sheetSwiped=false;
   const start=ev.clientY;
   $('sheetTitle').setPointerCapture(ev.pointerId);
   $('sheetTitle').onpointerup=up=>{
     let dy=up.clientY-start;
+    sheetSwiped=Math.abs(dy)>25;
     if(dy>36 && !body.classList.contains('expanded'))collapseSheet();
-    else body.classList.toggle('expanded',dy < -25 || (Math.abs(dy)<8&&!body.classList.contains('expanded')));
+    else if(Math.abs(dy)>25)expandTools(dy<0);
   };
 });
+// Moving the sheet on pointerup would retarget Android's subsequent tap to a
+// switch or field that has just moved under the finger.
+$('sheetTitle').onclick=ev=>{
+  if(ev.target.closest('#closeSheet,#doneSheet')||ev.detail&&sheetSwiped)return;
+  expandTools(!body.classList.contains('expanded'));
+};
 $('measure').onclick=()=>$('status').click();
 $('spec').onclick=()=>setupButton.click();
+$('tryFabricPhone').onclick=()=>{pause();fabric.open();};
+let exportDraft=null;
+function leaveExport(){
+  exportDraft={name:$('jefName').value,drive:focusDrive};
+  $('transfer').close();
+}
+$('reviewFabric').onclick=()=>{leaveExport();$('tryFabricPhone').click();};
+$('reviewSheet').onclick=()=>{leaveExport();showSheet(!!plan?.warnings?.length);};
+$('modalBody').addEventListener('click',ev=>{
+  if(ev.target.closest('[data-seek]')){
+    collapseSheet();
+    body.classList.add('playback');
+    $('playerTools').setAttribute('aria-expanded','true');
+  }
+});
+$('trySample').onclick=()=>{
+  if(!stableTrace())return;
+  const petals=bySource(1);
+  sampleTried=true;
+  openAreas();
+  if(!petals.length)return;
+  $('multiPick').checked=false;
+  selectAreas(petals);
+  requestAnimationFrame(jumpToFills);
+};
+function phonePreview(){
+  const preview=view==='stitches' && !!plan && !!total;
+  const starter=source?.demo && /^Blue[ -]Garden/i.test(source.project||source.name) && !sampleTried && !comparing;
+  $('trySample').hidden=!starter || view!=='stitches';
+  $('trySample').disabled=!preview || slicing || !!drag;
+  $('compare').hidden=view!=='stitches' || starter;
+  $('compare').disabled=!preview || slicing || !!drag || !image?.naturalWidth;
+  $('splitHandle').hidden=!preview || !comparing || !!drag?.preview;
+  $('tryFabricPhone').disabled=!plan || !total || slicing || !!drag;
+}
 function phoneStats(){
   if(!settings)return;
   const extent=slicing?null:extents(traced);
   $('measure').innerHTML=icon('ruler')+'<span>'+e(extent?extent.size:dimensions(size(settings)))+(extent?'':' artwork')+'</span>';
+  const status=slicing?'Slicing':invalid?'Check design':plan?.warnings?.length?'Review notes':'Design checks';
+  $('measure').setAttribute('aria-label',$('measure').textContent+' · '+status);
+  $('status').setAttribute('aria-label',status);
   const profile=$('profile').selectedOptions[0]?.textContent || 'Auto';
-  $('spec').innerHTML=icon('hoop')+'<span>Hoop '+settings.hoop+'</span><i></i><span>'+e(profile)+'</span>'+icon('down');
+  $('spec').setAttribute('aria-label','Hoop '+settings.hoop+' · '+profile+' · Open Setup');
+  $('spec').innerHTML=icon('hoop')+'<span>Hoop '+settings.hoop+'<small>'+e(profile)+'</small></span>'+icon('down');
 }
 function collapsePlayer(){body.classList.remove('playback');$('playerTools').setAttribute('aria-expanded','false');}
 $('playerTools').onclick=()=>{
@@ -91,24 +263,29 @@ $('playerTools').onclick=()=>{
 };
 $('gallery').onclick=()=>{pause();send('gallery');};
 $('files').onclick=fileMenu;
-$('library').addEventListener('close',()=>send('catalogueClosed'));
 q('.brand').onclick=fileMenu;
 function item(id,art,title,hint=''){
   return '<button class="phoneItem" id="'+id+'">'+icon(art)+'<span>'+title+(hint?'<small>'+hint+'</small>':'')+'</span>'+icon('right')+'</button>';
 }
 function bind(id,action){ $(id).onclick=()=>{$('dialog').close();action();}; }
 function fileMenu(){
+  if(busy()||document.querySelector('dialog[open]'))return;
   pause();
   modal('Files & help',
-    item('myDesigns','catalogue','Catalogue','Browse, save or import your designs')+
+    '<div class="phoneDocument">'+icon('hoop')+'<div><b>'+e($('filename').textContent)+'</b><small id="draftStatus" role="status"></small></div></div>'+
+    (rescueAvailable?item('rescue','warning','Save unopened recovery file','LaGnome couldn’t open this draft. Keep a copy to try later.'):'')+
+    item('keepProject','save','Save project','Keep an editable .loom copy')+
+    item('myDesigns','catalogue','Catalogue','Save, back up or restore designs on this device')+
+    item('keepArt','trace','Save traced SVG')+
+    '<h3>Open a design</h3>'+
     item('pickPhoto','gallery','Choose from gallery','Share only the photo you pick')+
     item('browse','folder','Open from Files','Artwork, SVG or a .loom project')+
-    item('keepProject','save','Save project','Keep an editable .loom copy')+
-    item('keepArt','trace','Save traced SVG')+
-    '<h3>Learn & explore</h3>'+
-    item('samples','image','Sample designs')+item('useHelp','help','Using LaGnome on Android')+
+    item('samples','image','Sample designs')+
+    '<h3>Learn & explore</h3>'+item('useHelp','help','Your first design')+
     item('fieldGuide','machine','Janome 350E guide')+
-    '<p class="phoneFoot">LaGnome · Android preview 0.6.0 · Offline</p>');
+    '<p class="phoneFoot">LaGnome __ANDROID_VERSION__ · Android · Offline</p>');
+  refreshDraft();
+  if(rescueAvailable)bind('rescue',()=>send('rescue'));
   bind('myDesigns',catalogue.show);
   bind('pickPhoto',()=>$('gallery').click());bind('browse',()=>$('open').click());
   bind('keepProject',()=>fileAction('save'));bind('keepArt',()=>fileAction('svg'));
@@ -117,48 +294,60 @@ function fileMenu(){
 function sampleMenu(){
   modal('Sample designs',item('blueDemo','spool','Blue Garden','Try a different fill on all eight blue petals')+
     item('mothDemo','image','Luna moth','Explore automatic color changes')+
-    item('patternDemo','layers','Pattern sampler','Compare eight fill patterns')+item('logoDemo','needle','LaGnome','Try the mascot'));
+    item('patternDemo','layers','Pattern sampler','Compare twelve fill patterns')+item('logoDemo','needle','LaGnome','Try the mascot'));
   for(const [id,cmd] of Object.entries({blueDemo:'garden',mothDemo:'demo',patternDemo:'sampler',logoDemo:'mascot'}))bind(id,()=>send(cmd));
 }
 function helpPhone(){
   modal('Your first design',
-    '<h3>Start with a picture</h3><p>Tap Gallery and choose a photo, or Files for a logo or project. Android shares just the file you choose. Clean shapes work best. Unsaved edits are kept privately for recovery when the app goes to the background.</p>'+
+    '<h3>Start with a picture</h3><p>Tap Gallery for a photo, or Files for a logo or project. Android shares just the file you choose. Simple shapes work best. LaGnome keeps one private draft while you edit. Save before switching designs.</p>'+
     '<h3>Check the hoop</h3><p>Pick your hoop and fabric profile in Setup. Pinch to zoom. In Arrange, drag your picture to move it or pull a corner to resize. In Preview, dragging moves the view only.</p>'+
-    '<h3>Try the blue petals</h3><p>Open Blue Garden. Tap Zones → Blue → Zigzag. Eight petals change at once. Undo restores Wave. For more than one color, enable Select multiple and tap your swatches. Swipe up at the panel title for more space.</p>'+
+    '<h3>Try the blue petals</h3><p>Open Blue Garden. Tap Try a fill → Zigzag. Eight petals change at once. Undo restores Wave. For more than one color, choose Zones → Select multiple and tap your swatches. Swipe up at the panel title for more space.</p>'+
     '<h3>Review the thread order</h3><p>Changes slice automatically. Use Threads for spools and pauses. Expand the timeline with its arrow, choose a stitch and tap Pause here. Extra same-thread stops need testing on scrap.</p>'+
-    '<h3>Catalogue</h3><p>Tap Files → Catalogue for saved designs. Import older .loom projects or choose Save current to keep your edits here. Auto-add keeps a copy on this device when saving a project or exporting a JEF.</p>'+
+    '<h3>See the result</h3><p>In Preview, tap Compare and slide the divider between the original and the stitches. Try on fabric lets you place the design on a photo. Saving a preview PNG leaves the stitching plan untouched.</p>'+
+    '<h3>Catalogue</h3><p>Tap Saved to open your device catalogue. Choose Save current to keep an editable design. Auto-add keeps a copy when you save a project or export a JEF. Back up writes a .loombook you can import on another device. Keep a backup before uninstalling.</p>'+
     '<h3>Save and transfer</h3><p>Files → Save project keeps a .loom copy. Export writes the machine file. Connect a 2 GB or smaller USB stick, select its Embf5/MyDesign folder and confirm the transfer. Wait for verification and eject in Android Files.</p>'+
     '<h3>Check on the 350E</h3><p>Confirm the hoop and use Trace on the machine. Test with stabilized scrap before sewing on your final fabric.</p>'+item('fullBook','machine','Open 350E guide'));
   bind('fullBook',()=>$('guide').click());
 }
 $('help').onclick=helpPhone;
 $('options').onclick=()=>{
-  modal('View tools',item('toggleGrid','grid',grid?'Hide grid':'Show grid')+
+  modal('View tools',item('comparePhone','compare',comparing?'Close comparison':'Compare with original','Drag the divider to compare artwork and stitches')+
+    item('clothMenu','cloth','Canvas fabric and color')+
+    item('fabricPhoneMenu','gallery','Try on fabric','Place the design on a photo')+
+    item('toggleGrid','grid',grid?'Hide grid':'Show grid')+
     item('toggleJump','jump',jumps?'Hide jump stitches':'Show jump stitches')+
     item('fitView','fit','Fit hoop')+item('redoPlan','layers','Slice again','Changes are sliced automatically')+
     item('checkPlan','good','Design checks',e($('dimensions').textContent))+
     item('helpView','help','Phone controls'));
+  $('comparePhone').disabled=!plan || slicing || !total;
+  $('fabricPhoneMenu').disabled=$('tryFabricPhone').disabled;
+  bind('comparePhone',()=>{sampleTried=true;collapseSheet();setView('stitches');$('compare').click();});
+  bind('clothMenu',()=>chooseCanvas());
+  bind('fabricPhoneMenu',()=>$('tryFabricPhone').click());
   bind('toggleGrid',()=>$('grid').click());bind('toggleJump',()=>{setView('stitches');$('jumps').click();});
   bind('fitView',resetZoom);bind('redoPlan',()=>$('slice').click());
   bind('checkPlan',()=>$('status').click());bind('helpView',helpPhone);
 };
 $('usb').onclick=()=>{if(!settings)return;fileAction('export');};
 function redrawDrives(){
-  const linked=devices.some(d=>d.linked&&d.writable);
-  $('usb').innerHTML=icon('usb')+'<span>'+(devices.length?(linked?'Drive linked':'Drive found'):hasUsb?'USB detected':'USB')+'</span>';
+  const linked=devices.some(d=>d.linked&&d.writable&&!d.duplicate);
+  const label=devices.length?(linked?'Linked':'Drive found'):hasUsb?'Waiting':'USB';
+  $('usb').innerHTML=icon('usb')+'<span>'+label+'</span>';
+  $('usb').setAttribute('aria-label','USB · '+label+' · Export JEF');
   $('usb').classList.toggle('connected',!!devices.length);
   $('export').classList.toggle('hasDrive',linked);
   if(!$('transfer').open)return;
   const selected=devices.find(d=>d.id===focusDrive);
+  const selectable=d=>d.writable&&!d.duplicate;
   $('driveList').innerHTML=devices.map((d,i)=>{
-    const info=[d.id,d.bytes>0?(d.bytes/1e9).toFixed(1)+' GB':'',d.writable?(d.linked?'Linked':'Choose folder'):'Read-only'].filter(Boolean).join(' · ');
-    return '<button class="driveRow" data-drive="'+i+'" aria-pressed="'+(d===selected)+'" '+(d.writable?'':'disabled')+'>'+icon('usb')+'<span>'+e(d.label)+'<small>'+e(info)+'</small></span>'+icon(d===selected?'check':'right')+'</button>';
+    const info=[d.id,d.bytes>0?(d.bytes/1e9).toFixed(1)+' GB':'',d.duplicate?'Duplicate ID':d.writable?(d.linked?'Linked':'Choose folder'):'Read-only'].filter(Boolean).join(' · ');
+    return '<button class="driveRow" data-drive="'+i+'" aria-pressed="'+(d===selected)+'" '+(selectable(d)?'':'disabled')+'>'+icon('usb')+'<span>'+e(d.label)+'<small>'+e(info)+'</small></span>'+icon(d===selected?'check':'right')+'</button>';
   }).join('') || '<div class="noDrive">'+icon('usb')+'<span><b>'+(hasUsb?'Waiting for storage':'Connect a USB stick')+'</b><small>'+(hasUsb?'Check the drive in Android Files.':'Use a USB adapter and a stick up to 2 GB.')+'</small></span></div>';
   for(const button of all('[data-drive]'))button.onclick=()=>{
     focusDrive=devices[Number(button.dataset.drive)].id;$('usbError').hidden=true;redrawDrives();
   };
   let tips='';
-  if(selected && selected.writable){
+  if(selected && selectable(selected)){
     tips='<p>Check the drive name. Android can also list SD cards.</p>';
     if(selected.bytes>2147483648)tips+='<p class="caution">Above the 350E’s 2 GB limit. Choose a smaller drive for the machine.</p>';
     if(!selected.linked){
@@ -168,47 +357,68 @@ function redrawDrives(){
         '<button class="primary transferAction" id="writeDrive">'+icon('usb')+'Send to '+e(selected.label)+'</button>'+
         '<div class="relink"><button class="text" id="linkDrive">Change folder</button><button class="text" id="forgetDrive">Forget access</button></div>';
     }
-  } else if(devices.length)tips='<p>Select a writable drive. USB sticks and SD cards can both appear here.</p>';
+  } else if(devices.some(d=>d.duplicate))tips='<p class="caution">Two drives share the same ID. Disconnect one, then refresh.</p>';
+  else if(devices.length && !devices.some(selectable))tips='<p class="caution">This storage is read-only. Connect a writable drive or save to Files.</p>';
+  else if(devices.length)tips='<p>Select a writable drive. USB sticks and SD cards can both appear here.</p>';
   $('usbAdvice').innerHTML=tips;
   if($('linkDrive'))$('linkDrive').onclick=()=>send('link',{drive:focusDrive});
   if($('forgetDrive'))$('forgetDrive').onclick=()=>send('forget',{drive:focusDrive});
   if($('writeDrive'))$('writeDrive').onclick=()=>transfer(focusDrive);
 }
-function exportSheet(){
+function exportSheet(retry=null){
   if(!settings||slicing||busy()||drag||invalid||!total)return;
   pause();
-  const stem=(source.demo?source.project||source.name:$('filename').textContent).replace(/\.[^.]*$/,'').replace(/[^a-z0-9]/gi,'').toUpperCase().slice(0,8);
-  $('jefName').value=validName(stem)?stem:'DESIGN';
+  const design=recoveredWork?source.name:source.demo && $('filename').textContent.startsWith('Sample · ')?source.project||source.name:$('filename').textContent;
+  const stem=design.replace(/\.[^.]*$/,'').replace(/[^a-z0-9]/gi,'').toUpperCase().slice(0,8);
+  const draft=retry??exportDraft;
+  $('jefName').value=draft?.name??(validName(stem)?stem:'DESIGN');
   $('nameError').hidden=$('usbError').hidden=$('driveSteps').hidden=true;
+  $('jefName').removeAttribute('aria-invalid');
+  $('driveHelp').setAttribute('aria-expanded','false');
   const colors=[...new Set(sections.map(s=>s.id))];
   $('exportSummary').innerHTML='<div><b>Hoop '+settings.hoop+' · '+e($('measure').innerText.trim())+'</b><small>'+fmt(total)+' stitches · '+colors.length+' '+(colors.length===1?'spool':'spools')+' · '+$('stops').textContent+' '+$('stopLabel').textContent+'</small></div><div class="reels">'+colors.map(id=>swatch(id)).join('')+'</div>';
-  if(plan?.warnings.length)$('exportSummary').insertAdjacentHTML('afterend','<button id="warnCheck" class="text caution">Review design notes</button>');
-  if($('warnCheck'))$('warnCheck').onclick=()=>{$('transfer').close();$('status').click();};
-  focusDrive=devices.length===1?devices[0].id:'';
+  const warnings=plan?.warnings?.length;
+  compose('reviewSheet',warnings?'warning':'sheet',warnings?'Review notes':'Run sheet');
+  $('reviewSheet').classList.toggle('caution',!!warnings);
+  focusDrive=draft?.drive || (devices.length===1?devices[0].id:'');
   $('transfer').showModal();$('exportBody').scrollTop=0;redrawDrives();send('scan');
 }
 const validName=name=>/^[A-Z0-9]{1,8}$/.test(name)&&!/^(CON$|PRN$|AUX$|NUL$|COM|LPT)/.test(name);
 function transfer(drive){
   const name=$('jefName').value.trim().toUpperCase();
-  if(!validName(name)){$('nameError').hidden=false;$('jefName').focus();return;}
+  if(!validName(name)){$('nameError').hidden=false;$('jefName').setAttribute('aria-invalid','true');$('jefName').focus();return;}
   if(slicing||busy()||!settings||drag||invalid||!total)return;
+  pendingTransfer=exportDraft={drive:focusDrive,name};
   $('transfer').close();
   send('export',{settings,drive,name});
 }
-$('jefName').oninput=()=>$('nameError').hidden=true;
+$('jefName').oninput=()=>{$('nameError').hidden=true;$('jefName').removeAttribute('aria-invalid');};
 $('phoneSave').onclick=()=>transfer('');
-$('transfer').onclose=()=>$('warnCheck')?.remove();
-$('dismissExport').onclick=()=>$('transfer').close();
+$('dismissExport').onclick=leaveExport;
 $('driveHelp').onclick=()=>{
   $('driveSteps').hidden=!$('driveSteps').hidden;
+  $('driveHelp').setAttribute('aria-expanded',String(!$('driveSteps').hidden));
   if(!$('driveSteps').hidden)$('driveSteps').scrollIntoView({block:'nearest'});
 };
 $('refresh').onclick=()=>{send('scan');$('refresh').textContent='Checking…';setTimeout(()=>$('refresh').textContent='Refresh',700);};
 const originalReceive=window.receive;
 window.receive=m=>{
+  if(m.type==='draft'){
+    if(m.document!==phoneDocument || m.revision!==draftRevision)return;
+    draftStatus=m.ok?(m.stored?'Private draft · Save a project to keep it':''):
+      m.stored?'Draft unavailable · Save a project now':'Couldn’t remove the old draft';
+    refreshDraft();
+    if(!m.ok)toast(draftStatus);
+    return;
+  }
+  if(m.type==='rescue'){
+    rescueAvailable=m.available;
+    if(rescueAvailable)toast('A draft couldn’t open · Save its copy in Files');
+    return;
+  }
   if(m.type==='drives'){
     const previous=devices;
-    devices=m.items;hasUsb=m.usb;
+    devices=m.items.map((d,i)=>({...d,duplicate:m.items.some((o,j)=>i!==j && o.id.toUpperCase()===d.id.toUpperCase())}));hasUsb=m.usb;
     if(devices.length===1 && !focusDrive)focusDrive=devices[0].id;
     if(initialDrive!==null && devices.length>previous.length && !$('transfer').open)toast('Removable drive found · Tap Export');
     initialDrive=devices.length;redrawDrives();return;
@@ -216,7 +426,16 @@ window.receive=m=>{
   if(m.type==='linked'){
     focusDrive=m.drive;$('usbError').hidden=true;send('scan');return;
   }
-  if(m.type==='error' && $('transfer').open){
+  if(pendingTransfer && (m.type==='error' && m.id==null || ['cancel','transferred','success','image'].includes(m.type))){
+    const retry=pendingTransfer;
+    pendingTransfer=null;
+    if(m.type==='error'||m.type==='cancel'){
+      setBusy(false);dock.inert=false;
+      exportSheet(retry);
+      if(m.type==='cancel')return;
+    }
+  }
+  if(m.type==='error' && m.id==null && $('transfer').open){
     setBusy(false);dock.inert=false;$('usbError').textContent=m.message;$('usbError').hidden=false;$('usbError').scrollIntoView({block:'nearest'});return;
   }
   if(m.type==='transferred'){
@@ -225,26 +444,38 @@ window.receive=m=>{
     modal('Transfer verified','<div class="sent">'+icon('good')+'<h3>'+e(m.name)+'</h3><p>'+e(drive?.label||m.drive)+' · Embf5 / MyDesign</p></div>'+(m.catalogueWarning?'<p class="caution">Transfer succeeded. '+e(m.catalogueWarning)+'</p>':'')+'<p>LaGnome read the file back and checked every byte. Eject the drive in Android Files before disconnecting.</p><p>On the 350E, select USB → MyDesign. Verify the hoop, run Trace and test on scrap.</p><button id="allDone" class="primary transferAction">Done</button>');
     bind('allDone',()=>{});return;
   }
-  if(m.type==='recovered'){savedState=null;dirty(true);toast('Restored unsaved work · Files → Save project');return;}
+  if(m.type==='recovered'){
+    savedState=null;dirty(true);recoveredWork=true;
+    draftStatus='Recovered draft · Save a project to keep it';
+    $('filename').textContent='Recovered · '+source.name;
+    refreshDraft();toast('Restored unsaved work · Files → Save project');return;
+  }
   if(m.type==='back'){
-    if($('library').open)catalogue.back();
+    if($('fabricTry').open)fabric.back();
+    else if($('library').open)catalogue.back();
     else if($('manual').open)$('closeBook').click();
-    else if($('transfer').open)$('transfer').close();
+    else if($('transfer').open)leaveExport();
     else if($('dialog').open)$('dialog').close();
-    else if(body.classList.contains('expanded'))body.classList.remove('expanded');
+    else if(body.classList.contains('expanded'))expandTools(false);
     else if(sheet)collapseSheet();
     else if(body.classList.contains('playback'))collapsePlayer();
     else if(playing)pause();
+    else if(comparing)setComparison(false);
     else send('close');
     return;
   }
-  if(m.type==='image'){loadingPhone=true;sheet='';body.dataset.sheet='';body.classList.remove('expanded');collapsePlayer();}
+  if(m.type==='image'){
+    phoneDocument++;draftRevision=0;recoveredWork=false;sampleTried=false;draftStatus='';exportDraft=null;
+    loadingPhone=true;sheet='';body.dataset.sheet='';expandTools(false);collapsePlayer();
+  }
+  if(m.type==='success' && m.saved){recoveredWork=false;sampleTried=true;}
   originalReceive(m);
   if(m.type==='image'){
     loadingPhone=false;panelBtns.forEach(btn=>active(btn,false));
     $('filename').textContent=source.demo?'Sample · '+$('filename').textContent.replace(/\.[^.]+$/,''):$('filename').textContent;
     $('chooseZone').textContent='Trace';
   }
+  if(m.type==='image' || m.type==='success' && m.saved)refreshDraft();
   dock.inert=busy();
 };
 // Pinch around the current two-finger midpoint. Abort any provisional move before
@@ -284,7 +515,7 @@ for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])canv
 window.addEventListener('blur',()=>{fingers.clear();pinching=false;pause();});
 document.addEventListener('focusin',ev=>{
   if(ev.target.matches('input:not([type=checkbox],[type=range])')){
-    if(inspector.contains(ev.target))body.classList.add('expanded');
+    if(inspector.contains(ev.target))expandTools(true);
     setTimeout(()=>ev.target.scrollIntoView({block:'nearest'}),350);
   }
 });

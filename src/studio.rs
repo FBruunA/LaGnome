@@ -6,6 +6,9 @@ use crate::{
 use image::RgbaImage;
 
 pub fn check_settings(s: &Settings) -> Result<(), String> {
+    if s.adaptive_trace && !s.precise_trace {
+        return Err("The trace settings conflict. Retrace the image to continue.".into());
+    }
     let has_background = s.precise_trace && s.background;
     let sources = s.colors.saturating_add(usize::from(has_background));
     let mut kept = std::collections::HashSet::new();
@@ -26,8 +29,9 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
     if s.zones.len() > 24_000
         || s.zones.iter().any(|z| {
             z.overrides.as_ref().is_some_and(|keys| {
-                keys.len() > 6 || keys.iter().enumerate().any(|(i, k)| keys[..i].contains(k))
+                keys.len() > 7 || keys.iter().enumerate().any(|(i, k)| keys[..i].contains(k))
             }) || z.source >= sources
+                || !(60..=180).contains(&z.scale)
                 || !valid_style(&z.mode, &z.pattern)
                 || !(0.3..=1.5).contains(&z.spacing)
                 || !(1.0..=5.).contains(&z.length)
@@ -37,6 +41,7 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
         return Err("Invalid local stitch settings. Reset the zone and try again.".into());
     }
     if !valid_style(&s.mode, &s.pattern)
+        || !(60..=180).contains(&s.scale)
         || !matches!(s.rotation, 0 | 90 | 180 | 270)
         || !(1..=12).contains(&s.colors)
         || !(0.3..=1.5).contains(&s.spacing)
